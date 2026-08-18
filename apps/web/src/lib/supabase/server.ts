@@ -13,6 +13,9 @@ function publicEnv() {
 
 export async function createClient() {
   const { url, key } = publicEnv();
+  if (!url || !key) {
+    throw new Error("Supabase public credentials are not configured");
+  }
   const cookieStore = await cookies();
 
   return createServerClient(url, key, {

@@ -19,155 +19,175 @@ import { syncLatestProjectDist } from "@/lib/github/repository";
 
 const IN_PROGRESS = ["scraping", "generating", "polishing", "verifying"];
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
-
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, owner_id, status, restaurant_name")
-    .eq("id", id)
-    .maybeSingle();
-  if (!project) {
-    return NextResponse.json({ error: "not found" }, { status: 404 });
-  }
-  if (project.owner_id !== user.id) {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  }
-
-  const { data: job } = await supabase
-    .from("jobs")
-    .select("id, status, stage, error")
-    .eq("project_id", id)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!job) {
-    return NextResponse.json({ status: "none" });
-  }
-
-  const fileStatus = readJobStatus(job.id);
-  const status = fileStatus?.status || job.status;
-  const stage = fileStatus?.stage || job.stage || "";
-  const pct = typeof fileStatus?.pct === "number" ? fileStatus.pct : null;
-  const previewUrl = canonicalPreviewPath(id);
-
-  if (status === "done") {
-    const justFinished = job.status !== "done";
-    if (justFinished) {
-      await supabase
-        .from("jobs")
-        .update({
-          status: "done",
-          stage: "Ready",
-          finished_at: new Date().toISOString(),
-        })
-        .eq("id", job.id);
+  let step = "params";
+  try {
+    const { id } = await params;
+    step = "create_client";
+    const supabase = await createClient();
+    step = "get_user";
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
-    if (
-      project.status === PROJECT_STATUS.GENERATING ||
-      project.status === PROJECT_STATUS.DRAFT ||
-      project.status === PROJECT_STATUS.CHANGES_REQUESTED
-    ) {
-      const restaurantName = readBrandNameForJob(job.id) || undefined;
-      await supabase
-        .from("projects")
-        .update({
-          status: PROJECT_STATUS.GENERATED,
-          ...(restaurantName ? { restaurant_name: restaurantName } : {}),
-        })
-        .eq("id", id);
-      await notifyProjectOwner({
-        projectId: id,
-        ownerId: user.id,
-        kind: "preview_ready",
-        title: "Your site preview is ready",
-        body: "Review the generated site. Nothing is live yet.",
-      });
-    } else if (isBlankRestaurantName(project.restaurant_name)) {
-      const restaurantName = readBrandNameForJob(job.id);
-      if (restaurantName) {
-        await supabase
-          .from("projects")
-          .update({ restaurant_name: restaurantName })
-          .eq("id", id);
-      }
+
+    step = "load_project";
+    const { data: project } = await supabase
+      .from("projects")
+      .select("id, owner_id, status, restaurant_name")
+      .eq("id", id)
+      .maybeSingle();
+    if (!project) {
+      return NextResponse.json({ error: "not found" }, { status: 404 });
     }
-    const { data: existing } = await supabase
-      .from("artifacts")
-      .select("id")
-      .eq("job_id", job.id)
-      .eq("kind", "preview")
+    if (project.owner_id !== user.id) {
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+
+    step = "load_job";
+    const { data: job } = await supabase
+      .from("jobs")
+      .select("id, status, stage, error")
+      .eq("project_id", id)
+      .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (!existing) {
-      await supabase.from("artifacts").insert({
-        job_id: job.id,
-        owner_id: user.id,
-        kind: "preview",
-        public_url: previewUrl,
-      });
+    if (!job) {
+      return NextResponse.json({ status: "none" });
     }
-    if (justFinished) {
-      try {
-        await finalizePersistentPreview({
+
+    const fileStatus = readJobStatus(job.id);
+    const status = fileStatus?.status || job.status;
+    const stage = fileStatus?.stage || job.stage || "";
+    const pct = typeof fileStatus?.pct === "number" ? fileStatus.pct : null;
+    const previewUrl = canonicalPreviewPath(id);
+
+    if (status === "done") {
+      const justFinished = job.status !== "done";
+      if (justFinished) {
+        await supabase
+          .from("jobs")
+          .update({
+            status: "done",
+            stage: "Ready",
+            finished_at: new Date().toISOString(),
+          })
+          .eq("id", job.id);
+      }
+      if (
+        project.status === PROJECT_STATUS.GENERATING ||
+        project.status === PROJECT_STATUS.DRAFT ||
+        project.status === PROJECT_STATUS.CHANGES_REQUESTED
+      ) {
+        const restaurantName = readBrandNameForJob(job.id) || undefined;
+        await supabase
+          .from("projects")
+          .update({
+            status: PROJECT_STATUS.GENERATED,
+            ...(restaurantName ? { restaurant_name: restaurantName } : {}),
+          })
+          .eq("id", id);
+        await notifyProjectOwner({
           projectId: id,
-          jobId: job.id,
-          hadPreview: Boolean(existing),
+          ownerId: user.id,
+          kind: "preview_ready",
+          title: "Your site preview is ready",
+          body: "Review the generated site. Nothing is live yet.",
         });
-      } catch {
+      } else if (isBlankRestaurantName(project.restaurant_name)) {
+        const restaurantName = readBrandNameForJob(job.id);
+        if (restaurantName) {
+          await supabase
+            .from("projects")
+            .update({ restaurant_name: restaurantName })
+            .eq("id", id);
+        }
+      }
+      const { data: existing } = await supabase
+        .from("artifacts")
+        .select("id")
+        .eq("job_id", job.id)
+        .eq("kind", "preview")
+        .limit(1)
+        .maybeSingle();
+      if (!existing) {
+        await supabase.from("artifacts").insert({
+          job_id: job.id,
+          owner_id: user.id,
+          kind: "preview",
+          public_url: previewUrl,
+        });
+      }
+      if (justFinished) {
+        try {
+          await finalizePersistentPreview({
+            projectId: id,
+            jobId: job.id,
+            hadPreview: Boolean(existing),
+          });
+        } catch {
+          persistProjectPreview(id, job.id);
+        }
+        try {
+          await applyRestaurantCheckoutToJob(id, project.owner_id, job.id);
+        } catch {
+          // Platform checkout URL stays until they connect Stripe.
+        }
+        try {
+          await syncLatestProjectDist(id);
+        } catch {
+          // Preview is still ready if GitHub is missing or the repo already exists.
+        }
+      } else if (!fs.existsSync(persistentPreviewDir(id))) {
         persistProjectPreview(id, job.id);
       }
-      try {
-        await applyRestaurantCheckoutToJob(id, project.owner_id, job.id);
-      } catch {
-        // Platform checkout URL stays until they connect Stripe.
-      }
-      try {
-        await syncLatestProjectDist(id);
-      } catch {
-        // Preview is still ready if GitHub is missing or the repo already exists.
-      }
-    } else if (!fs.existsSync(persistentPreviewDir(id))) {
-      persistProjectPreview(id, job.id);
+      return NextResponse.json({ status: "done", stage: "Ready", pct: 100, previewUrl });
     }
-    return NextResponse.json({ status: "done", stage: "Ready", pct: 100, previewUrl });
-  }
 
-  if (status === "failed") {
-    if (job.status !== "failed") {
+    if (status === "failed") {
+      if (job.status !== "failed") {
+        await supabase
+          .from("jobs")
+          .update({
+            status: "failed",
+            stage: "Failed",
+            error: fileStatus?.error || "Build failed",
+          })
+          .eq("id", job.id);
+      }
+      return NextResponse.json({
+        status: "failed",
+        stage: "Build failed",
+        error: fileStatus?.error || job.error || "Build failed",
+      });
+    }
+
+    const dbStatus = IN_PROGRESS.includes(status) ? status : "generating";
+    if (job.status !== dbStatus || job.stage !== stage) {
       await supabase
         .from("jobs")
-        .update({
-          status: "failed",
-          stage: "Failed",
-          error: fileStatus?.error || "Build failed",
-        })
+        .update({ status: dbStatus, stage })
         .eq("id", job.id);
     }
-    return NextResponse.json({
-      status: "failed",
-      stage: "Build failed",
-      error: fileStatus?.error || job.error || "Build failed",
-    });
-  }
 
-  const dbStatus = IN_PROGRESS.includes(status) ? status : "generating";
-  if (job.status !== dbStatus || job.stage !== stage) {
-    await supabase
-      .from("jobs")
-      .update({ status: dbStatus, stage })
-      .eq("id", job.id);
+    return NextResponse.json({ status, stage, pct });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: "status_route_failed",
+        step,
+        message: errorMessage(error),
+      },
+      { status: 500 },
+    );
   }
-
-  return NextResponse.json({ status, stage, pct });
 }

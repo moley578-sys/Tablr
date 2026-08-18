@@ -12,6 +12,21 @@ import {
   resolvePreviewFile,
 } from "@/lib/previews/persist";
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function previewFailure(step: string, error: unknown) {
+  return NextResponse.json(
+    {
+      error: "preview_failed",
+      step,
+      message: errorMessage(error),
+    },
+    { status: 500 },
+  );
+}
+
 async function loadPreviewGate(projectId: string) {
   const admin = createAdminClient();
   const withStatus = await admin
@@ -62,14 +77,16 @@ async function serveProjectPreviewInner(opts: {
   projectId: string;
   segments?: string[];
 }): Promise<NextResponse> {
+  let step = "resolve_rel";
   const rel =
     opts.segments && opts.segments.length ? opts.segments.join("/") : "index.html";
 
   let project: Awaited<ReturnType<typeof loadPreviewGate>> | null = null;
   try {
+    step = "load_preview_gate";
     project = await loadPreviewGate(opts.projectId);
-  } catch {
-    return new NextResponse("Not found", { status: 404 });
+  } catch (error) {
+    return previewFailure(step, error);
   }
   if (!project) {
     return new NextResponse("Not found", { status: 404 });
@@ -77,6 +94,7 @@ async function serveProjectPreviewInner(opts: {
 
   if (project.previewStatus === "archived") {
     try {
+      step = "archived_auth";
       const supabase = await createClient();
       const {
         data: { user },
@@ -87,15 +105,14 @@ async function serveProjectPreviewInner(opts: {
           status: 404,
         });
       }
-    } catch {
-      return new NextResponse("This preview is no longer available.", {
-        status: 404,
-      });
+    } catch (error) {
+      return previewFailure(step, error);
     }
   }
 
   let job: { id: string } | null = null;
   try {
+    step = "load_latest_job";
     const admin = createAdminClient();
     const result = await admin
       .from("jobs")
@@ -105,40 +122,46 @@ async function serveProjectPreviewInner(opts: {
       .limit(1)
       .maybeSingle();
     job = result.data ? { id: result.data.id as string } : null;
-  } catch {
-    job = null;
+  } catch (error) {
+    return previewFailure(step, error);
   }
 
+  step = "resolve_local_preview";
   let file = resolvePreviewFile(opts.projectId, rel, job?.id);
   if (!file && job?.id) {
     try {
+      step = "persist_local_preview";
       persistProjectPreview(opts.projectId, job.id);
-    } catch {
-      // Vercel may not have a writable local preview dir; fall back to storage.
+    } catch (error) {
+      return previewFailure(step, error);
     }
+    step = "resolve_local_preview_after_persist";
     file = resolvePreviewFile(opts.projectId, rel, job.id);
   }
 
   if (file) {
     try {
+      step = "read_local_preview";
       return previewFileResponse(fs.readFileSync(file), rel, opts.projectId);
-    } catch {
-      // If the file vanished between resolve and read, fall through to storage.
+    } catch (error) {
+      return previewFailure(step, error);
     }
   }
 
   try {
+    step = "load_storage_preview";
     const stored = await loadPreviewFromStorage(opts.projectId, rel);
     if (stored) {
       try {
+        step = "hydrate_local_preview";
         hydratePersistentPreviewFile(opts.projectId, rel, stored.body);
-      } catch {
-        // Serving from storage is enough; disk hydrate is optional.
+      } catch (error) {
+        return previewFailure(step, error);
       }
       return previewFileResponse(stored.body, rel, opts.projectId);
     }
-  } catch {
-    // Fall through to 404.
+  } catch (error) {
+    return previewFailure(step, error);
   }
 
   return new NextResponse("Not found", { status: 404 });
@@ -150,7 +173,7 @@ export async function serveProjectPreview(opts: {
 }): Promise<NextResponse> {
   try {
     return await serveProjectPreviewInner(opts);
-  } catch {
-    return new NextResponse("Not found", { status: 404 });
+  } catch (error) {
+    return previewFailure("serve_preview_unexpected", error);
   }
 }
