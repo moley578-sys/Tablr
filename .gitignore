@@ -1,0 +1,72 @@
+# Tablr GitHub/Vercel ignore list.
+# Vercel Root Directory must be apps/web. Do not commit the engine.
+
+# Dependencies
+node_modules/
+.npm
+.pnpm-store/
+
+# Env / secrets — never commit real values
+.env
+.env.*
+!.env.example
+apps/**/.env
+apps/**/.env.*
+!apps/**/.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+credentials.json
+**/serviceAccount*.json
+**/secrets.json
+
+# Builds / generated output
+# Do not ignore folders named "build" generally — the web app has
+# apps/web/src/app/api/projects/[id]/build/
+.next/
+out/
+/dist/
+/build/
+apps/*/.next/
+apps/*/out/
+apps/web/dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local-only product and tooling (not part of the public web deploy)
+/Web-design-main/
+/apps/engine/
+/graphic-whisper-play/
+.mcp/
+.cursor/
+.vercel/
+.turbo/
+
+# Engine job artifacts / caches (also covered by /apps/engine/)
+apps/engine/jobs/
+apps/engine/previews/
+apps/engine/**/__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.tmp
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Supabase local
+supabase/.branches
+supabase/.temp

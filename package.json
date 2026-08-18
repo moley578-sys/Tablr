@@ -1,0 +1,19 @@
+{
+  "name": "tablr",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tablr — autonomous restaurant website modernization platform",
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @tablr/web",
+    "build:web": "npm run build -w @tablr/web",
+    "engine:generate": "npm --prefix apps/engine run generate",
+    "engine:pipeline": "npm --prefix apps/engine run pipeline"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

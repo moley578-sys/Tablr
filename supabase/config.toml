@@ -1,0 +1,27 @@
+# Minimal Supabase project config for local CLI (optional).
+# Migrations live in ./migrations — apply via SQL editor or `supabase db push`.
+
+project_id = "kmnkfiagwrxdnbirsshg"
+
+[api]
+enabled = true
+
+[db]
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = [
+  "http://localhost:3000/auth/callback",
+  "http://localhost:3000/auth/confirm",
+  "http://localhost:3000/auth/confirm/**",
+]
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+
+[auth.email.template.confirmation]
+subject = "Your Tablr verification code"
+content_path = "./templates/confirmation.html"

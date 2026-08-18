@@ -1,0 +1,9 @@
+# Extra guard if this repo is imported with the wrong Root Directory.
+Web-design-main
+apps/engine
+graphic-whisper-play
+.env
+.env.*
+!.env.example
+node_modules
+.next
