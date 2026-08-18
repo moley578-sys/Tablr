@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { publicOrigin } from "@/lib/site-url";
+import { originFromRequest } from "@/lib/site-url";
 
 /** Resend signup confirmation email (link-based — matches default Supabase template). */
 export async function POST(req: Request) {
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Email is required" }, { status: 400 });
   }
 
-  const origin = publicOrigin();
+  const origin = originFromRequest(req);
   const emailRedirectTo = `${origin}/auth/confirm?next=${encodeURIComponent(next)}`;
 
   const supabase = await createClient();

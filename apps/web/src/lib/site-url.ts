@@ -5,21 +5,68 @@
  * origin. Local development falls back to http://localhost:3000.
  * Do not hard-code a production hostname in application code.
  */
+function stripSlash(value: string): string {
+  return value.replace(/\/$/, "");
+}
+
+function hostFromUrlOrHost(value: string): string {
+  const raw = value.trim();
+  try {
+    return new URL(raw.includes("://") ? raw : `https://${raw}`).hostname;
+  } catch {
+    return raw.replace(/^https?:\/\//, "").split("/")[0] || "";
+  }
+}
+
+function isLocalHost(value: string): boolean {
+  const host = hostFromUrlOrHost(value).toLowerCase();
+  return host === "localhost" || host === "127.0.0.1";
+}
+
+function vercelHttpsOrigin(): string | null {
+  const prod = (process.env.VERCEL_PROJECT_PRODUCTION_URL || "").trim();
+  if (prod) {
+    return `https://${hostFromUrlOrHost(prod)}`;
+  }
+  const deploy = (process.env.VERCEL_URL || "").trim();
+  if (deploy) {
+    return `https://${hostFromUrlOrHost(deploy)}`;
+  }
+  return null;
+}
+
 export function publicOrigin(): string {
   const configured = (
     process.env.NEXT_PUBLIC_APP_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||
     ""
   ).trim();
-  if (configured) return configured.replace(/\/$/, "");
+  if (configured && !isLocalHost(configured)) return stripSlash(configured);
 
-  const vercelProd = (process.env.VERCEL_PROJECT_PRODUCTION_URL || "").trim();
-  if (vercelProd) {
-    const host = vercelProd.replace(/^https?:\/\//, "").replace(/\/$/, "");
-    return `https://${host}`;
-  }
+  const vercel = vercelHttpsOrigin();
+  if (vercel) return vercel;
 
+  if (configured) return stripSlash(configured);
   return "http://localhost:3000";
+}
+
+/** Origin for auth emails. Prefer the live request host over a localhost env value. */
+export function originFromRequest(req: Request): string {
+  const proto = (req.headers.get("x-forwarded-proto") || "https")
+    .split(",")[0]
+    .trim();
+  const host = (
+    req.headers.get("x-forwarded-host") ||
+    req.headers.get("host") ||
+    ""
+  )
+    .split(",")[0]
+    .trim();
+  if (host && !isLocalHost(host)) {
+    const scheme = proto === "http" ? "http" : "https";
+    return `${scheme}://${host}`;
+  }
+  return publicOrigin();
 }
 
 export function publicSiteUrl(): string {

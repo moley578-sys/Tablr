@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { isAdminEmail } from "@/lib/auth/admin-email";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { publicOrigin } from "@/lib/site-url";
+import { originFromRequest } from "@/lib/site-url";
 
 function publicEnv() {
   const url =
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     // Link still goes out even if password rotation fails.
   }
 
-  const origin = publicOrigin();
+  const origin = originFromRequest(req);
   const supabase = createSupabaseClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
