@@ -15,6 +15,9 @@ export async function updateSession(request: NextRequest) {
   const isPublicPreview =
     /^\/projects\/[^/]+\/preview(\/|$)/.test(path) ||
     /^\/api\/projects\/[^/]+\/preview(\/|$)/.test(path);
+  if (isPublicPreview) {
+    return supabaseResponse;
+  }
   const isProtected =
     !isPublicPreview &&
     (path.startsWith("/dashboard") ||
@@ -44,7 +47,7 @@ export async function updateSession(request: NextRequest) {
         );
         supabaseResponse = NextResponse.next({ request });
         cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options),
+          supabaseResponse.cookies.set(name, value, options as never),
         );
       },
     },
