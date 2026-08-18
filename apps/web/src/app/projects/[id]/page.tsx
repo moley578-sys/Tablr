@@ -2,11 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { INITIAL_BUILD_LABEL } from "@/lib/pricing";
+import { isAdminEmail } from "@/lib/auth/admin-email";
 import { isPreviewReady, isSetupUnlocked } from "@/lib/projects/status";
 import { displayRestaurantName } from "@/lib/projects/display-name";
 import { canonicalPreviewPath } from "@/lib/previews/persist";
 import { betaApprovalCountsAsPaid } from "@/lib/beta/config";
-import { healBetaApprovedProject } from "@/lib/projects/unlock-setup";
 import ProjectWorkspace from "./workspace";
 
 type BuildStatus =
@@ -49,7 +49,7 @@ export default async function ProjectPage({
     .select("is_platform_admin, email")
     .eq("id", user.id)
     .maybeSingle();
-  if (me?.is_platform_admin || /yoboidlee/i.test(me?.email || user.email || "")) {
+  if (me?.is_platform_admin || isAdminEmail(me?.email || user.email)) {
     redirect(`/admin/projects/${id}`);
   }
 
@@ -63,22 +63,6 @@ export default async function ProjectPage({
 
   if (!project || project.owner_id !== user.id) redirect("/dashboard");
 
-  if (betaApprovalCountsAsPaid()) {
-    await healBetaApprovedProject({
-      projectId: id,
-      ownerId: project.owner_id,
-      actorUserId: user.id,
-    });
-    const { data: refreshed } = await supabase
-      .from("projects")
-      .select(
-        "id, restaurant_name, source_url, status, niche, setup_unlocked, beta_customer_number, admin_review_notes, owner_id",
-      )
-      .eq("id", id)
-      .maybeSingle();
-    if (refreshed) Object.assign(project, refreshed);
-  }
-
   const { data: jobs } = await supabase
     .from("jobs")
     .select("id, status, stage, error, created_at")
@@ -86,13 +70,15 @@ export default async function ProjectPage({
     .order("created_at", { ascending: false })
     .limit(5);
 
-  const { data: preview } = await supabase
-    .from("artifacts")
-    .select("public_url")
-    .eq("kind", "preview")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const latestJobId = jobs?.[0]?.id;
+  const { data: preview } = latestJobId
+    ? await supabase
+        .from("artifacts")
+        .select("public_url")
+        .eq("kind", "preview")
+        .eq("job_id", latestJobId)
+        .maybeSingle()
+    : { data: null };
 
   const { data: appointment } = await supabase
     .from("appointments")

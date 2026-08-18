@@ -22,6 +22,8 @@ function AuthConfirmInner() {
         hash.forEach((value, key) => {
           if (!params.has(key)) params.set(key, value);
         });
+        const storedNext = sessionStorage.getItem("tablr_auth_next");
+        if (storedNext && !params.get("next")) params.set("next", storedNext);
       }
       const supabase = createClient();
       const result = await completeEmailAuth(supabase, params);
@@ -37,6 +39,7 @@ function AuthConfirmInner() {
       const dest = isAdminEmail(sessionData.session?.user?.email)
         ? "/admin"
         : result.next;
+      sessionStorage.removeItem("tablr_auth_next");
       window.location.replace(dest);
     })();
 

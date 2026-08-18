@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 export type EngineJobStatus = {
@@ -17,16 +18,56 @@ export type EngineJobStatus = {
   updatedAt?: string;
 };
 
-/**
- * Where the autonomous engine writes per-build job folders. In dev the web app
- * runs from apps/web, so the engine lives one level up at apps/engine (a
- * junction into Web-design-main). Overridable for other deployments.
- */
-export function engineJobsDir(): string {
+function isDir(candidate: string): boolean {
+  try {
+    return fs.existsSync(candidate) && fs.statSync(candidate).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function looksLikeEngineRoot(candidate: string): boolean {
   return (
-    process.env.TABLR_ENGINE_JOBS_DIR ||
-    path.resolve(process.cwd(), "..", "engine", "jobs")
+    fs.existsSync(path.join(candidate, "scripts", "generate.js")) ||
+    isDir(path.join(candidate, "previews")) ||
+    isDir(path.join(candidate, "jobs"))
   );
+}
+
+/**
+ * Web-design-main / apps/engine. Next may start from apps/web or the repo root.
+ */
+export function engineRoot(): string {
+  if (process.env.TABLR_ENGINE_ROOT) {
+    return path.resolve(process.env.TABLR_ENGINE_ROOT);
+  }
+  const cwd = process.cwd();
+  const candidates = [
+    path.resolve(cwd, "..", "engine"),
+    path.resolve(cwd, "engine"),
+    path.resolve(cwd, "..", "Web-design-main"),
+    path.resolve(cwd, "Web-design-main"),
+    path.resolve(cwd, "..", "..", "Web-design-main"),
+  ];
+  const match = candidates.find(looksLikeEngineRoot);
+  return match || candidates[0];
+}
+
+export function engineJobsDir(): string {
+  if (process.env.TABLR_ENGINE_JOBS_DIR) {
+    return path.resolve(process.env.TABLR_ENGINE_JOBS_DIR);
+  }
+  return path.join(engineRoot(), "jobs");
+}
+
+export function enginePreviewsDir(): string {
+  if (process.env.TABLR_PREVIEW_DIR) {
+    return path.resolve(process.env.TABLR_PREVIEW_DIR);
+  }
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), "tablr-previews");
+  }
+  return path.join(engineRoot(), "previews");
 }
 
 export function jobDir(jobId: string): string {
@@ -37,9 +78,15 @@ export function distDir(jobId: string): string {
   return path.join(jobDir(jobId), "dist");
 }
 
+export function distHasIndex(jobId: string): boolean {
+  return fs.existsSync(path.join(distDir(jobId), "index.html"));
+}
+
 /** Path to the Node runner that drives extract + generate for one job. */
 export function runnerScript(): string {
-  return path.resolve(process.cwd(), "scripts", "engine-build.cjs");
+  const fromCwd = path.resolve(process.cwd(), "scripts", "engine-build.cjs");
+  if (fs.existsSync(fromCwd)) return fromCwd;
+  return path.resolve(process.cwd(), "apps", "web", "scripts", "engine-build.cjs");
 }
 
 /** Reads the live status.json the runner keeps updating, or null if missing. */

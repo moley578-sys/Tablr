@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { distDir } from "@/lib/engine/jobs";
+import { distDir, enginePreviewsDir } from "@/lib/engine/jobs";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export { canonicalPreviewPath, canonicalPreviewUrl } from "@/lib/site-url";
@@ -14,10 +14,25 @@ const BLOCKED = new Set([
 ]);
 
 export function persistentPreviewDir(projectId: string): string {
-  const root =
-    process.env.TABLR_PREVIEW_DIR ||
-    path.resolve(process.cwd(), "..", "engine", "previews");
-  return path.join(root, projectId);
+  return path.join(enginePreviewsDir(), projectId);
+}
+
+export function previewIndexPath(projectId: string): string {
+  return path.join(persistentPreviewDir(projectId), "index.html");
+}
+
+export function previewSourceDir(
+  projectId: string,
+  jobId?: string | null,
+): string | null {
+  if (fs.existsSync(previewIndexPath(projectId))) {
+    return persistentPreviewDir(projectId);
+  }
+  if (jobId) {
+    const dist = distDir(jobId);
+    if (fs.existsSync(path.join(dist, "index.html"))) return dist;
+  }
+  return null;
 }
 
 export function walkFiles(root: string, prefix = ""): string[] {
@@ -89,20 +104,50 @@ export function persistProjectPreview(projectId: string, jobId: string): boolean
   return true;
 }
 
-export async function syncPreviewToStorage(projectId: string, jobId: string) {
-  const src = distDir(jobId);
-  if (!fs.existsSync(src)) return;
+export async function ensureSiteArtifactsBucket() {
   const admin = createAdminClient();
+  try {
+    const { data, error } = await admin.storage.getBucket("site-artifacts");
+    if (data && !error) return;
+  } catch {
+    // Upload will fail loudly if the bucket is missing.
+  }
+  const created = await admin.storage.createBucket("site-artifacts", {
+    public: false,
+  });
+  if (
+    created.error &&
+    !/already exists|duplicate|exists/i.test(created.error.message || "")
+  ) {
+    // Ignore — a later upload error is the source of truth.
+  }
+}
+
+export async function syncPreviewToStorage(projectId: string, jobId?: string | null) {
+  const src = previewSourceDir(projectId, jobId);
+  if (!src) return { uploaded: 0 };
+  await ensureSiteArtifactsBucket();
+  const admin = createAdminClient();
+  let uploaded = 0;
+  const failures: string[] = [];
   for (const rel of walkFiles(src)) {
     if (!allowedPreviewRel(rel)) continue;
     const full = path.join(src, ...rel.split("/"));
     const body = fs.readFileSync(full);
     const storagePath = `${projectId}/preview/${rel}`;
-    await admin.storage.from("site-artifacts").upload(storagePath, body, {
+    const { error } = await admin.storage.from("site-artifacts").upload(storagePath, body, {
       upsert: true,
       contentType: contentTypeFor(rel),
     });
+    if (error) failures.push(`${rel}: ${error.message}`);
+    else uploaded += 1;
   }
+  if (failures.length) {
+    throw new Error(
+      `Preview storage upload failed (${failures.length}): ${failures.slice(0, 3).join("; ")}`,
+    );
+  }
+  return { uploaded };
 }
 
 export function contentTypeFor(rel: string): string {
@@ -141,7 +186,19 @@ export async function loadPreviewFromStorage(
   const { data, error } = await admin.storage
     .from("site-artifacts")
     .download(`${projectId}/preview/${safe}`);
-  if (error || !data) return null;
+  if (error || !data) {
+    const listed = await admin.storage
+      .from("site-artifacts")
+      .list(`${projectId}/preview`, { search: path.posix.basename(safe) });
+    const hit = listed.data?.find((entry) => entry.name === path.posix.basename(safe));
+    if (!hit) return null;
+    const retry = await admin.storage
+      .from("site-artifacts")
+      .download(`${projectId}/preview/${safe}`);
+    if (retry.error || !retry.data) return null;
+    const buf = Buffer.from(await retry.data.arrayBuffer());
+    return { body: buf, type: contentTypeFor(safe) };
+  }
   const buf = Buffer.from(await data.arrayBuffer());
   return { body: buf, type: contentTypeFor(safe) };
 }
@@ -167,11 +224,7 @@ export async function finalizePersistentPreview(opts: {
   hadPreview: boolean;
 }) {
   persistProjectPreview(opts.projectId, opts.jobId);
-  try {
-    await syncPreviewToStorage(opts.projectId, opts.jobId);
-  } catch {
-    // Disk copy is enough for this host; storage is extra durability.
-  }
+  await syncPreviewToStorage(opts.projectId, opts.jobId);
   const admin = createAdminClient();
   const { data: project } = await admin
     .from("projects")

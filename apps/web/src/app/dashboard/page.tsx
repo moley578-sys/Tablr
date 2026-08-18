@@ -121,7 +121,7 @@ export default async function DashboardPage() {
           </h1>
           <p className="mt-3 text-sm text-muted">
             {project
-              ? "Connect Stripe and GitHub so you can take orders and own the code."
+              ? "Review your preview and request a meeting. Stripe and GitHub unlock after Tablr confirms."
               : "Paste your current website and we'll build the modern version in minutes."}
           </p>
           <Link

@@ -26,7 +26,15 @@ if (!jobDir || !sourceUrl) {
   process.exit(1);
 }
 
-const ENGINE_ROOT = path.resolve(__dirname, "..", "..", "engine");
+const ENGINE_ROOT = (() => {
+  const fromEnv = process.env.TABLR_ENGINE_ROOT;
+  if (fromEnv) return path.resolve(fromEnv);
+  const beside = path.resolve(__dirname, "..", "..", "engine");
+  const named = path.resolve(__dirname, "..", "..", "Web-design-main");
+  if (fs.existsSync(path.join(beside, "scripts", "generate.js"))) return beside;
+  if (fs.existsSync(path.join(named, "scripts", "generate.js"))) return named;
+  return beside;
+})();
 const PYTHON = process.platform === "win32" ? "python" : "python3";
 
 fs.mkdirSync(jobDir, { recursive: true });

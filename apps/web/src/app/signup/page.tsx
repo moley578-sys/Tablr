@@ -39,7 +39,7 @@ function SignupInner() {
     setLoading(true);
     const supabase = createClient();
     const nextAfterVerify = invite ? `/invite/${invite}` : "/dashboard";
-    const emailRedirectTo = `${window.location.origin}/auth/confirm?next=${encodeURIComponent(nextAfterVerify)}`;
+    const emailRedirectTo = `${window.location.origin}/auth/confirm`;
 
     const { data, error: signUpError } = await supabase.auth.signUp({
       email: normalizedEmail,
@@ -56,7 +56,14 @@ function SignupInner() {
       return;
     }
 
-    if (data.session) {
+    const confirmed = Boolean(
+      data.user?.email_confirmed_at ||
+        (data.user as { confirmed_at?: string | null } | null)?.confirmed_at,
+    );
+    if (data.session && !confirmed) {
+      await supabase.auth.signOut();
+    }
+    if (data.session && confirmed) {
       window.location.href = nextAfterVerify;
       return;
     }
@@ -74,6 +81,7 @@ function SignupInner() {
     }
 
     sessionStorage.setItem("tablr_verify_email", normalizedEmail);
+    sessionStorage.setItem("tablr_auth_next", nextAfterVerify);
     const query = new URLSearchParams({ email: normalizedEmail });
     if (invite) query.set("invite", invite);
     window.location.href = `/verify-email?${query.toString()}`;

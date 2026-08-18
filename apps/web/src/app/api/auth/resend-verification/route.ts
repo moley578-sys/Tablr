@@ -8,13 +8,12 @@ export async function POST(req: Request) {
   const email = String(body.email || "")
     .trim()
     .toLowerCase();
-  const next = String(body.next || "/dashboard");
   if (!email) {
     return NextResponse.json({ error: "Email is required" }, { status: 400 });
   }
 
   const origin = originFromRequest(req);
-  const emailRedirectTo = `${origin}/auth/confirm?next=${encodeURIComponent(next)}`;
+  const emailRedirectTo = `${origin}/auth/confirm`;
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resend({

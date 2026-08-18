@@ -90,6 +90,7 @@ export default function ProjectWorkspace({
   const [busy, setBusy] = useState(false);
   const [cashInstructions, setCashInstructions] = useState<string | null>(null);
   const [meetingSent, setMeetingSent] = useState(false);
+  const [previewBroken, setPreviewBroken] = useState(false);
   const startedRef = useRef(false);
 
   const inProgress = IN_PROGRESS.includes(status);
@@ -123,19 +124,9 @@ export default function ProjectWorkspace({
 
   const meetingConfirmed = appointmentStatusInitial === "scheduled";
   const showFinishSetup =
-    meetingConfirmed ||
-    setupUnlocked ||
-    [
-      "admin_review",
-      "approved",
-      "payment_pending",
-      "awaiting_payment",
-      "payment_verified",
-      "paid",
-      "setup",
-      "live",
-      "deployed",
-    ].includes(projectStatus);
+    !showApprovedPay &&
+    !showCashPayment &&
+    (setupUnlocked || meetingConfirmed);
 
   const startBuild = useCallback(async () => {
     setError(null);
@@ -280,11 +271,32 @@ export default function ProjectWorkspace({
               live until Tablr approves and you complete setup.
             </div>
             <div className="overflow-hidden rounded-xl border border-line">
-              <iframe
-                src={preview || previewUrl}
-                title="Site preview"
-                className="h-[620px] w-full bg-white"
-              />
+              {previewBroken ? (
+                <div className="flex h-[280px] items-center justify-center bg-[#140d0a] px-6 text-center text-sm text-muted">
+                  Preview is not published yet. Rebuild the site so Tablr can host it.
+                </div>
+              ) : (
+                <iframe
+                  src={preview || previewUrl}
+                  title="Site preview"
+                  className="h-[620px] w-full bg-white"
+                  onLoad={(event) => {
+                    try {
+                      const doc = event.currentTarget.contentDocument;
+                      const text = (doc?.body?.innerText || "").trim();
+                      if (
+                        doc &&
+                        text.length < 200 &&
+                        /not found|preview not published|preview_failed/i.test(text)
+                      ) {
+                        setPreviewBroken(true);
+                      }
+                    } catch {
+                      // Cross-origin previews still render in the frame.
+                    }
+                  }}
+                />
+              )}
             </div>
             <div className="mt-4">
               <a

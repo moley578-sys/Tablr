@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { isAdminEmail } from "@/lib/auth/admin-email";
 import { createClient } from "@/lib/supabase/server";
 import { INITIAL_BUILD_LABEL } from "@/lib/pricing";
 
@@ -15,13 +16,13 @@ export default async function OnboardingPage() {
     .select("onboarding_step, is_platform_admin, email")
     .eq("id", user.id)
     .maybeSingle();
-  if (profile?.is_platform_admin || /yoboidlee/i.test(profile?.email || user.email || "")) {
+  if (profile?.is_platform_admin || isAdminEmail(profile?.email || user.email)) {
     redirect("/admin");
   }
 
   const { data: project } = await supabase
     .from("projects")
-    .select("id, source_url, restaurant_name, status")
+    .select("id, source_url, restaurant_name, status, setup_unlocked")
     .eq("owner_id", user.id)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -31,11 +32,24 @@ export default async function OnboardingPage() {
     .from("owner_connections")
     .select("provider, status");
 
+  const { data: meeting } = project
+    ? await supabase
+        .from("appointments")
+        .select("status")
+        .eq("project_id", project.id)
+        .in("status", ["pending", "scheduled"])
+        .order("scheduled_at", { ascending: true })
+        .limit(1)
+        .maybeSingle()
+    : { data: null };
+
   const connected = new Set(
     (connections ?? [])
       .filter((c) => c.status === "connected")
       .map((c) => c.provider),
   );
+  const meetingConfirmed =
+    meeting?.status === "scheduled" || Boolean(project?.setup_unlocked);
 
   async function startProject(formData: FormData) {
     "use server";
@@ -82,7 +96,15 @@ export default async function OnboardingPage() {
       key: "preview",
       title: "Review your new site",
       body: "See the preview and tell us what to change. Nothing goes live until you approve it.",
-      done: project ? project.status !== "draft" : false,
+      done: project
+        ? !["draft", "generating"].includes(project.status)
+        : false,
+    },
+    {
+      key: "meeting",
+      title: "Request a meeting",
+      body: "Pick a time to walk through the preview with Tablr. Stripe, GitHub, and domain stay locked until that meeting is confirmed.",
+      done: meetingConfirmed,
     },
     {
       key: "stripe",
@@ -99,8 +121,10 @@ export default async function OnboardingPage() {
     {
       key: "launch",
       title: `Approve and launch — ${INITIAL_BUILD_LABEL}`,
-      body: "One-time build fee, then connect your domain and go live.",
-      done: project?.status === "deployed",
+      body: "Domain setup unlocks after Tablr verifies payment (or approves during beta).",
+      done:
+        Boolean(project?.setup_unlocked) ||
+        ["live", "deployed"].includes(project?.status || ""),
     },
   ];
 

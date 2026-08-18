@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import fs from "node:fs";
 import { createClient } from "@/lib/supabase/server";
 import { readJobStatus } from "@/lib/engine/jobs";
 import { notifyProjectOwner } from "@/lib/notifications";
@@ -12,7 +11,7 @@ import {
   finalizePersistentPreview,
   canonicalPreviewPath,
   persistProjectPreview,
-  persistentPreviewDir,
+  syncPreviewToStorage,
 } from "@/lib/previews/persist";
 import { applyRestaurantCheckoutToJob } from "@/lib/stripe/restaurant";
 import { syncLatestProjectDist } from "@/lib/github/repository";
@@ -127,16 +126,21 @@ export async function GET(
           public_url: previewUrl,
         });
       }
-      if (justFinished) {
+      try {
+        await finalizePersistentPreview({
+          projectId: id,
+          jobId: job.id,
+          hadPreview: Boolean(existing),
+        });
+      } catch {
+        persistProjectPreview(id, job.id);
         try {
-          await finalizePersistentPreview({
-            projectId: id,
-            jobId: job.id,
-            hadPreview: Boolean(existing),
-          });
+          await syncPreviewToStorage(id, job.id);
         } catch {
-          persistProjectPreview(id, job.id);
+          // Disk copy still serves this host; the next poll retries storage.
         }
+      }
+      if (justFinished) {
         try {
           await applyRestaurantCheckoutToJob(id, project.owner_id, job.id);
         } catch {
@@ -147,8 +151,6 @@ export async function GET(
         } catch {
           // Preview is still ready if GitHub is missing or the repo already exists.
         }
-      } else if (!fs.existsSync(persistentPreviewDir(id))) {
-        persistProjectPreview(id, job.id);
       }
       return NextResponse.json({ status: "done", stage: "Ready", pct: 100, previewUrl });
     }

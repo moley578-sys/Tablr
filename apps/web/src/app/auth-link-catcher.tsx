@@ -13,10 +13,7 @@ const AUTH_TYPES = new Set([
 /** If a magic-link lands on the homepage (Supabase Site URL), finish auth. */
 export default function AuthLinkCatcher() {
   useEffect(() => {
-    const path = window.location.pathname;
-    if (path.startsWith("/auth/confirm") || path.startsWith("/auth/callback")) {
-      return;
-    }
+    if (window.location.pathname !== "/") return;
 
     const query = new URLSearchParams(window.location.search);
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));

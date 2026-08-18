@@ -107,11 +107,16 @@ assert.equal(
 
 // Persistence copies into a project-scoped directory, not a TTL cache.
 assert.match(persistSrc, /persistentPreviewDir/);
-assert.match(persistSrc, /TABLR_PREVIEW_DIR/);
+const jobsSrc = read("lib/engine/jobs.ts");
+assert.match(jobsSrc, /TABLR_PREVIEW_DIR/);
+assert.match(jobsSrc, /enginePreviewsDir/);
+assert.match(persistSrc, /syncPreviewToStorage/);
+assert.match(persistSrc, /previewSourceDir/);
 assert.match(persistSrc, /never expires or archives the preview/);
 assert.match(persistSrc, /site-artifacts/);
 assert.match(statusSrc, /finalizePersistentPreview/);
 assert.match(serveSrc, /hydratePersistentPreviewFile/);
+assert.match(serveSrc, /Serverless filesystems are often read-only/);
 
 // Regeneration must not archive or mint a new URL / GitHub repo.
 assert.match(persistSrc, /must not un-archive/);

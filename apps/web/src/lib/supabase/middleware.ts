@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isAdminEmail } from "@/lib/auth/admin-email";
+import { isEmailVerified } from "@/lib/auth/email-verified";
 
 const AUTH_TYPES = new Set([
   "magiclink",
@@ -83,7 +85,20 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(redirect);
   }
 
-  if (user && path === "/login") {
+  const verified = isEmailVerified(user) || isAdminEmail(user?.email);
+  if (
+    user &&
+    !verified &&
+    (isProtected || path === "/login" || path === "/signup")
+  ) {
+    const redirect = request.nextUrl.clone();
+    redirect.pathname = "/verify-email";
+    redirect.search = "";
+    if (user.email) redirect.searchParams.set("email", user.email);
+    return NextResponse.redirect(redirect);
+  }
+
+  if (user && verified && path === "/login") {
     const redirect = request.nextUrl.clone();
     const invite = request.nextUrl.searchParams.get("invite");
     redirect.pathname = invite ? `/invite/${invite}` : "/dashboard";
@@ -91,7 +106,7 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(redirect);
   }
 
-  if (user && path === "/signup") {
+  if (user && verified && path === "/signup") {
     const redirect = request.nextUrl.clone();
     const invite = request.nextUrl.searchParams.get("invite");
     redirect.pathname = invite ? `/invite/${invite}` : "/dashboard";

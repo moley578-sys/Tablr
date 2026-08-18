@@ -1,6 +1,4 @@
 /** Project lifecycle statuses for the beta workflow. */
-import { isBetaActive } from "@/lib/beta/config";
-
 export const PROJECT_STATUS = {
   DRAFT: "draft",
   GENERATING: "generating",
@@ -88,16 +86,7 @@ export function isSetupUnlocked(
   setupUnlockedFlag?: boolean,
 ): boolean {
   if (setupUnlockedFlag === true) return true;
-  if (SETUP_UNLOCKED_STATUSES.includes(status as ProjectStatus)) return true;
-  if (
-    isBetaActive() &&
-    (status === PROJECT_STATUS.APPROVED ||
-      status === PROJECT_STATUS.PAYMENT_PENDING ||
-      status === PROJECT_STATUS.AWAITING_PAYMENT)
-  ) {
-    return true;
-  }
-  return false;
+  return SETUP_UNLOCKED_STATUSES.includes(status as ProjectStatus);
 }
 
 export function statusLabel(status: string): string {

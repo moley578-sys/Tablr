@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isPlatformAdmin } from "@/lib/auth/admin";
 import { createClient } from "@/lib/supabase/server";
+import { distHasIndex } from "@/lib/engine/jobs";
 import {
   canonicalPreviewPath,
   contentTypeFor,
@@ -14,6 +15,37 @@ import {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function missingPreviewResponse(projectId: string) {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Preview not ready</title>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, sans-serif; background: #140d0a; color: #f7efe6; margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    main { max-width: 28rem; padding: 2rem; }
+    p { color: #c2a98f; line-height: 1.5; }
+    a { color: #f4ae24; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Preview not published yet</h1>
+    <p>This restaurant's generated site is not in Tablr storage yet. Open the project and wait for the build to finish, or rebuild so the preview can be published.</p>
+    <p><a href="/projects/${projectId}">Back to project</a></p>
+  </main>
+</body>
+</html>`;
+  return new NextResponse(html, {
+    status: 404,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-tablr-preview": "missing",
+    },
+  });
 }
 
 function previewFailure(step: string, error: unknown) {
@@ -119,9 +151,14 @@ async function serveProjectPreviewInner(opts: {
       .select("id")
       .eq("project_id", opts.projectId)
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    job = result.data ? { id: result.data.id as string } : null;
+      .limit(8);
+    const rows = result.data ?? [];
+    const withDist = rows.find((row) => distHasIndex(row.id as string));
+    job = withDist
+      ? { id: withDist.id as string }
+      : rows[0]
+        ? { id: rows[0].id as string }
+        : null;
   } catch (error) {
     return previewFailure(step, error);
   }
@@ -155,8 +192,8 @@ async function serveProjectPreviewInner(opts: {
       try {
         step = "hydrate_local_preview";
         hydratePersistentPreviewFile(opts.projectId, rel, stored.body);
-      } catch (error) {
-        return previewFailure(step, error);
+      } catch {
+        // Serverless filesystems are often read-only. The bytes still serve.
       }
       return previewFileResponse(stored.body, rel, opts.projectId);
     }
@@ -164,7 +201,7 @@ async function serveProjectPreviewInner(opts: {
     return previewFailure(step, error);
   }
 
-  return new NextResponse("Not found", { status: 404 });
+  return missingPreviewResponse(opts.projectId);
 }
 
 export async function serveProjectPreview(opts: {
