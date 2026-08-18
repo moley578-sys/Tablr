@@ -13,6 +13,15 @@ type ProjectRepo = {
   github_repository_url: string | null;
 };
 
+type GithubApiBody = Record<string, unknown> | null;
+
+type GithubRepoPayload = {
+  id: number;
+  name: string;
+  html_url: string;
+  owner: { login: string };
+};
+
 function githubHeaders(token: string) {
   return {
     Authorization: `Bearer ${token}`,
@@ -42,7 +51,7 @@ async function githubJson(
   url: string,
   token: string,
   init?: RequestInit,
-): Promise<{ ok: boolean; status: number; body: any }> {
+): Promise<{ ok: boolean; status: number; body: GithubApiBody }> {
   const res = await fetch(url, {
     ...init,
     headers: {
@@ -52,23 +61,52 @@ async function githubJson(
     },
   });
   const text = await res.text();
-  let body: any = null;
+  let body: GithubApiBody = null;
   try {
-    body = text ? JSON.parse(text) : null;
+    const parsed: unknown = text ? JSON.parse(text) : null;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      body = parsed as Record<string, unknown>;
+    } else if (parsed == null) {
+      body = null;
+    } else {
+      body = { value: parsed };
+    }
   } catch {
     body = { message: text };
   }
   return { ok: res.ok, status: res.status, body };
 }
 
+function asGithubRepo(body: GithubApiBody): GithubRepoPayload | null {
+  if (!body) return null;
+  const owner = body.owner;
+  if (
+    typeof body.id !== "number" ||
+    typeof body.name !== "string" ||
+    typeof body.html_url !== "string" ||
+    !owner ||
+    typeof owner !== "object" ||
+    typeof (owner as { login?: unknown }).login !== "string"
+  ) {
+    return null;
+  }
+  return {
+    id: body.id,
+    name: body.name,
+    html_url: body.html_url,
+    owner: { login: (owner as { login: string }).login },
+  };
+}
+
 async function tokenOwner(token: string): Promise<string> {
   const configured = (process.env.GITHUB_ORG || process.env.GITHUB_OWNER || "").trim();
   if (configured) return configured;
   const me = await githubJson("https://api.github.com/user", token);
-  if (!me.ok || !me.body?.login) {
+  const login = me.body?.login;
+  if (!me.ok || typeof login !== "string" || !login) {
     throw new Error("Could not resolve GitHub user from GITHUB_TOKEN");
   }
-  return String(me.body.login);
+  return login;
 }
 
 async function getRepo(token: string, owner: string, name: string) {
@@ -76,10 +114,10 @@ async function getRepo(token: string, owner: string, name: string) {
     `https://api.github.com/repos/${owner}/${name}`,
     token,
   );
-  return res.ok ? res.body : null;
+  return res.ok ? asGithubRepo(res.body) : null;
 }
 
-async function persistRepo(projectId: string, repo: any) {
+async function persistRepo(projectId: string, repo: GithubRepoPayload) {
   const admin = createAdminClient();
   const patch = {
     github_repository_id: repo.id,
@@ -105,7 +143,7 @@ async function createRepo(token: string, _owner: string, repoName: string, descr
       method: "POST",
       body: JSON.stringify(payload),
     });
-    if (orgRes.ok) return orgRes.body;
+    if (orgRes.ok) return asGithubRepo(orgRes.body);
     if (orgRes.status !== 422 && orgRes.status !== 404 && orgRes.status !== 403) {
       throw new Error(`GitHub repo creation failed: ${JSON.stringify(orgRes.body)}`);
     }
@@ -115,7 +153,7 @@ async function createRepo(token: string, _owner: string, repoName: string, descr
     method: "POST",
     body: JSON.stringify(payload),
   });
-  if (userRes.ok) return userRes.body;
+  if (userRes.ok) return asGithubRepo(userRes.body);
   if (userRes.status === 422) return null;
   throw new Error(`GitHub repo creation failed: ${JSON.stringify(userRes.body)}`);
 }
@@ -279,7 +317,10 @@ export async function transferProjectRepository(
   );
 
   if (!res.ok && res.status !== 201 && res.status !== 202) {
-    const message = res.body?.message || JSON.stringify(res.body);
+    const message =
+      typeof res.body?.message === "string"
+        ? res.body.message
+        : JSON.stringify(res.body);
     throw new Error(
       `GitHub could not transfer the repo to @${login}. They need a GitHub account with that username. ${message}`,
     );

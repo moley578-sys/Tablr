@@ -82,12 +82,13 @@ export default async function AdminPage() {
   if (!user) redirect("/login");
   if (!(await isPlatformAdmin(user.id))) redirect("/dashboard");
 
-  let { data: projects, error: projectError } = await supabase
+  const { data: initialProjects, error: projectError } = await supabase
     .from("projects")
     .select(
       "id, restaurant_name, source_url, status, owner_id, setup_unlocked, updated_at, preview_status, preview_generated_at, preview_regenerated_at",
     )
     .order("updated_at", { ascending: false });
+  let projects: typeof initialProjects | null = initialProjects;
   if (projectError) {
     const fallback = await supabase
       .from("projects")
@@ -95,7 +96,7 @@ export default async function AdminPage() {
         "id, restaurant_name, source_url, status, owner_id, setup_unlocked, updated_at",
       )
       .order("updated_at", { ascending: false });
-    projects = fallback.data;
+    projects = fallback.data as typeof initialProjects;
   }
 
   const ownerIds = [...new Set((projects ?? []).map((p) => p.owner_id))];

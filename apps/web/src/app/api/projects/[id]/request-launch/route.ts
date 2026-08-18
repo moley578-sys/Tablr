@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/admin";
 import { CAN_REQUEST_LAUNCH, PROJECT_STATUS } from "@/lib/projects/status";
-import { notifyProjectOwner } from "@/lib/notifications";
 
 export async function POST(
   _req: Request,

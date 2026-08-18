@@ -10,15 +10,22 @@ export function isBlankRestaurantName(name?: string | null): boolean {
   return !n || UNTITLED.test(n);
 }
 
+function stringField(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
 export function nameFromBrand(brand: unknown): string | null {
   if (!brand || typeof brand !== "object") return null;
-  const b = brand as Record<string, any>;
+  const b = brand as Record<string, unknown>;
+  const entities =
+    b.brand_entities && typeof b.brand_entities === "object"
+      ? (b.brand_entities as Record<string, unknown>)
+      : null;
   const raw =
-    b.brand_entities?.name ||
-    b.name ||
-    b.business_name ||
-    null;
-  if (typeof raw !== "string") return null;
+    stringField(entities?.name) ||
+    stringField(b.name) ||
+    stringField(b.business_name);
+  if (!raw) return null;
   const name = raw.trim();
   return isBlankRestaurantName(name) ? null : name;
 }

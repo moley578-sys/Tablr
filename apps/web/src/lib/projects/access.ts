@@ -47,7 +47,7 @@ export async function connectionsUnlockedForProject(projectId: string) {
     .maybeSingle();
   if (!project) return false;
   if (project.setup_unlocked) return true;
-  if (CONNECTION_STATUSES.has(project.status as typeof PROJECT_STATUS[keyof typeof PROJECT_STATUS])) return true;
+  if ((CONNECTION_STATUSES as Set<string>).has(project.status)) return true;
   const { data: meeting } = await admin
     .from("appointments")
     .select("id")
