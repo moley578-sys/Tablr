@@ -65,7 +65,12 @@ export async function serveProjectPreview(opts: {
   const rel =
     opts.segments && opts.segments.length ? opts.segments.join("/") : "index.html";
 
-  const project = await loadPreviewGate(opts.projectId);
+  let project: Awaited<ReturnType<typeof loadPreviewGate>> | null = null;
+  try {
+    project = await loadPreviewGate(opts.projectId);
+  } catch {
+    return new NextResponse("Not found", { status: 404 });
+  }
   if (!project) {
     return new NextResponse("Not found", { status: 404 });
   }
@@ -83,23 +88,37 @@ export async function serveProjectPreview(opts: {
     }
   }
 
-  const admin = createAdminClient();
-  const { data: job } = await admin
-    .from("jobs")
-    .select("id")
-    .eq("project_id", opts.projectId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  let job: { id: string } | null = null;
+  try {
+    const admin = createAdminClient();
+    const result = await admin
+      .from("jobs")
+      .select("id")
+      .eq("project_id", opts.projectId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    job = result.data ? { id: result.data.id as string } : null;
+  } catch {
+    job = null;
+  }
 
   let file = resolvePreviewFile(opts.projectId, rel, job?.id);
   if (!file && job?.id) {
-    persistProjectPreview(opts.projectId, job.id);
+    try {
+      persistProjectPreview(opts.projectId, job.id);
+    } catch {
+      // Vercel may not have a writable local preview dir; fall back to storage.
+    }
     file = resolvePreviewFile(opts.projectId, rel, job.id);
   }
 
   if (file) {
-    return previewFileResponse(fs.readFileSync(file), rel, opts.projectId);
+    try {
+      return previewFileResponse(fs.readFileSync(file), rel, opts.projectId);
+    } catch {
+      // If the file vanished between resolve and read, fall through to storage.
+    }
   }
 
   try {
