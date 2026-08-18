@@ -53,7 +53,12 @@ export async function POST(req: Request) {
 
   const origin = originFromRequest(req);
   const supabase = createSupabaseClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      flowType: "implicit",
+    },
   });
   const { error } = await supabase.auth.signInWithOtp({
     email,

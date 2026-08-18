@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Sans, Fraunces } from "next/font/google";
+import AuthLinkCatcher from "./auth-link-catcher";
 import "./globals.css";
 
 const sans = DM_Sans({
@@ -26,6 +27,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${sans.variable} ${display.variable} antialiased`}>
+        <AuthLinkCatcher />
         {children}
       </body>
     </html>
