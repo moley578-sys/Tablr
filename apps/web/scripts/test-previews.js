@@ -67,11 +67,14 @@ const workspaceSrc = read("app/projects/[id]/workspace.tsx");
 const adminPageSrc = read("app/admin/page.tsx");
 const adminProjectSrc = read("app/admin/projects/[id]/page.tsx");
 const adminControlsSrc = read("app/admin/projects/[id]/preview-controls.tsx");
-const publicPreviewRoute = read("app/projects/[id]/preview/route.ts");
-const publicPreviewAssetRoute = read(
-  "app/projects/[id]/preview/[...path]/route.ts",
+const nextConfigSrc = fs.readFileSync(
+  path.join(webRoot, "next.config.ts"),
+  "utf8",
 );
-const apiPreviewRoute = read("app/api/projects/[id]/preview/[...path]/route.ts");
+const apiPreviewRoute = read("app/api/projects/[id]/preview/route.ts");
+const apiPreviewAssetRoute = read(
+  "app/api/projects/[id]/preview/[...path]/route.ts",
+);
 const migration = fs.readFileSync(
   path.join(webRoot, "..", "..", "supabase", "migrations", "20260817001000_preview_persistence.sql"),
   "utf8",
@@ -92,9 +95,15 @@ assert.doesNotMatch(statusSrc, /\/api\/projects\/\$\{id\}\/preview\/index\.html/
 assert.match(middlewareSrc, /isPublicPreview/);
 assert.match(middlewareSrc, /preview/);
 assert.match(serveSrc, /<base href=/);
-assert.match(publicPreviewRoute, /serveProjectPreview/);
-assert.match(publicPreviewAssetRoute, /serveProjectPreview/);
+assert.match(nextConfigSrc, /beforeFiles/);
+assert.match(nextConfigSrc, /destination: "\/api\/projects\/:id\/preview"/);
 assert.match(apiPreviewRoute, /serveProjectPreview/);
+assert.match(apiPreviewAssetRoute, /serveProjectPreview/);
+assert.equal(
+  fs.existsSync(src("app/projects/[id]/preview/route.ts")),
+  false,
+  "public preview must not live under the App Router page tree",
+);
 
 // Persistence copies into a project-scoped directory, not a TTL cache.
 assert.match(persistSrc, /persistentPreviewDir/);

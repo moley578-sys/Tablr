@@ -48,7 +48,7 @@ function withHtmlBase(body: Buffer, projectId: string, rel: string): Buffer {
 
 function previewFileResponse(body: Buffer, rel: string, projectId: string) {
   const payload = withHtmlBase(body, projectId, rel);
-  return new NextResponse(payload as unknown as BodyInit, {
+  return new NextResponse(new Uint8Array(payload), {
     status: 200,
     headers: {
       "content-type": contentTypeFor(rel),
@@ -58,7 +58,7 @@ function previewFileResponse(body: Buffer, rel: string, projectId: string) {
   });
 }
 
-export async function serveProjectPreview(opts: {
+async function serveProjectPreviewInner(opts: {
   projectId: string;
   segments?: string[];
 }): Promise<NextResponse> {
@@ -76,12 +76,18 @@ export async function serveProjectPreview(opts: {
   }
 
   if (project.previewStatus === "archived") {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const allowAdmin = user ? await isPlatformAdmin(user.id) : false;
-    if (!allowAdmin) {
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const allowAdmin = user ? await isPlatformAdmin(user.id) : false;
+      if (!allowAdmin) {
+        return new NextResponse("This preview is no longer available.", {
+          status: 404,
+        });
+      }
+    } catch {
       return new NextResponse("This preview is no longer available.", {
         status: 404,
       });
@@ -136,4 +142,15 @@ export async function serveProjectPreview(opts: {
   }
 
   return new NextResponse("Not found", { status: 404 });
+}
+
+export async function serveProjectPreview(opts: {
+  projectId: string;
+  segments?: string[];
+}): Promise<NextResponse> {
+  try {
+    return await serveProjectPreviewInner(opts);
+  } catch {
+    return new NextResponse("Not found", { status: 404 });
+  }
 }

@@ -10,15 +10,17 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.resolve(process.cwd()),
   async rewrites() {
     return {
-      // Outreach URL must resolve even if a nested catch-all is missed.
-      fallback: [
+      // Serve public previews from the API route, not the App Router page tree.
+      // Colocating a route.ts under /projects/[id] makes Next treat the URL as a
+      // page and client-nav/prefetch /_next/data/.../preview.json, which 500s.
+      beforeFiles: [
         {
           source: "/projects/:id/preview",
-          destination: "/api/projects/:id/preview/index.html",
+          destination: "/api/projects/:id/preview",
         },
         {
           source: "/projects/:id/preview/",
-          destination: "/api/projects/:id/preview/index.html",
+          destination: "/api/projects/:id/preview",
         },
         {
           source: "/projects/:id/preview/:path*",
