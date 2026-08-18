@@ -1,6 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+const AUTH_TYPES = new Set([
+  "magiclink",
+  "email",
+  "signup",
+  "recovery",
+  "invite",
+]);
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -12,6 +20,17 @@ export async function updateSession(request: NextRequest) {
     "";
 
   const path = request.nextUrl.pathname;
+  const authOnHome =
+    path === "/" &&
+    (request.nextUrl.searchParams.has("code") ||
+      request.nextUrl.searchParams.has("token_hash") ||
+      request.nextUrl.searchParams.has("access_token") ||
+      AUTH_TYPES.has(request.nextUrl.searchParams.get("type") || ""));
+  if (authOnHome) {
+    const confirm = request.nextUrl.clone();
+    confirm.pathname = "/auth/confirm";
+    return NextResponse.redirect(confirm);
+  }
   const isPublicPreview =
     /^\/projects\/[^/]+\/preview(\/|$)/.test(path) ||
     /^\/api\/projects\/[^/]+\/preview(\/|$)/.test(path);

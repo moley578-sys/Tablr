@@ -46,6 +46,20 @@ function LoginInner() {
           setLoading(false);
           return;
         }
+        const supabase = createClient();
+        const emailRedirectTo = `${window.location.origin}/auth/confirm`;
+        const { error: otpError } = await supabase.auth.signInWithOtp({
+          email: normalized,
+          options: {
+            shouldCreateUser: false,
+            emailRedirectTo,
+          },
+        });
+        if (otpError) {
+          setError(otpError.message || "Could not send the login email.");
+          setLoading(false);
+          return;
+        }
         setNotice("Check your inbox for a login link. That account has no password.");
         setLoading(false);
       } catch {

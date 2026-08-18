@@ -1,9 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { isAdminEmail } from "@/lib/auth/admin-email";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { originFromRequest } from "@/lib/site-url";
 
 function publicEnv() {
   const url =
@@ -49,27 +47,6 @@ export async function POST(req: Request) {
     }
   } catch {
     // Link still goes out even if password rotation fails.
-  }
-
-  const origin = originFromRequest(req);
-  const supabase = createSupabaseClient(url, key, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      flowType: "implicit",
-    },
-  });
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: {
-      shouldCreateUser: false,
-      emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent("/admin")}`,
-    },
-  });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
   return NextResponse.json({ ok: true });
