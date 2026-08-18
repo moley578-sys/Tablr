@@ -1,13 +1,27 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 
-// The workspace root also contains the huge engine (apps/engine is a junction
-// into Web-design-main) and a monorepo lockfile. Left alone, Next walks up to
-// c:\WebifyMain and traces that entire tree, which makes builds crawl on
-// Windows. Pin the tracing root to this app so it stays local and fast.
-// Dev speed comes from Turbopack (see the `dev` script).
+// npm workspaces hoist `next` to the repo root. Pinning the tracing root to
+// apps/web omits `next/dist/compiled/source-map` from Vercel serverless
+// bundles and 500s every dynamic route. Trace from the repo root, but skip
+// the local engine tree so Windows builds stay fast.
+const repoRoot = path.join(__dirname, "../..");
+
 const nextConfig: NextConfig = {
-  outputFileTracingRoot: path.resolve(process.cwd()),
+  outputFileTracingRoot: repoRoot,
+  outputFileTracingIncludes: {
+    "*": [
+      "node_modules/next/dist/compiled/source-map/**/*",
+      "apps/web/node_modules/next/dist/compiled/source-map/**/*",
+    ],
+  },
+  outputFileTracingExcludes: {
+    "*": [
+      "Web-design-main/**/*",
+      "apps/engine/**/*",
+      "graphic-whisper-play/**/*",
+    ],
+  },
   async rewrites() {
     return {
       // Serve public previews from the API route, not the App Router page tree.
