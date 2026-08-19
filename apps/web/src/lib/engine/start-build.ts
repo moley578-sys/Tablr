@@ -13,6 +13,7 @@ const ACTIVE_JOB_STATUSES = [
   "polishing",
   "verifying",
 ];
+const ACTIVE_JOB_STALE_MS = 10 * 60 * 1000;
 
 const REBUILD_BLOCKED = new Set(["rejected", "archived"]);
 
@@ -105,14 +106,31 @@ export async function startProjectBuild(opts: {
 
   const { data: active } = await admin
     .from("jobs")
-    .select("id, status")
+    .select("id, status, created_at, started_at")
     .eq("project_id", opts.projectId)
     .in("status", ACTIVE_JOB_STATUSES)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (active) {
-    return { jobId: active.id, status: active.status };
+    const activeAt = Date.parse(
+      String(active.started_at || active.created_at || ""),
+    );
+    const isStale =
+      Number.isFinite(activeAt) && Date.now() - activeAt > ACTIVE_JOB_STALE_MS;
+    if (!isStale) {
+      return { jobId: active.id, status: active.status };
+    }
+    await admin
+      .from("jobs")
+      .update({
+        status: "failed",
+        stage: "Timed out",
+        error:
+          "A previous build was stuck without progress and was replaced by a new run.",
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", active.id);
   }
 
   const { data: job, error } = await admin

@@ -468,8 +468,8 @@ app.get('/api/download/bundle', (req, res) => {
   }
 });
 
-/** System Health Check */
-app.get('/api/health', (req, res) => {
+/** Basic engine status */
+app.get('/api/status', (req, res) => {
   res.json({
     status: 'online',
     scripts: {
