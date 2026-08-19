@@ -42,6 +42,18 @@ function generateUUID() {
   });
 }
 
+let _pythonBin = null;
+function resolvePython() {
+  if (_pythonBin) return _pythonBin;
+  if (process.platform === 'win32') { _pythonBin = 'python'; return _pythonBin; }
+  const { execFileSync } = require('child_process');
+  for (const c of ['python3', 'python3.11', 'python']) {
+    try { execFileSync(c, ['--version'], { stdio: 'ignore' }); _pythonBin = c; return c; } catch { /* next */ }
+  }
+  _pythonBin = 'python3';
+  return _pythonBin;
+}
+
 /** Helper for executing scripts with promise */
 function runScript(
   cmd,
@@ -51,8 +63,8 @@ function runScript(
   timeoutMs = 180000,
 ) {
   let finalCmd = cmd;
-  if (cmd === 'python3' && process.platform === 'win32') {
-    finalCmd = 'python';
+  if (cmd === 'python3') {
+    finalCmd = resolvePython();
   }
 
   return new Promise((resolve, reject) => {
@@ -771,7 +783,9 @@ app.post('/api/remote-build', async (req, res) => {
     console.log(`[remote-build] ${project_id} complete`);
   } catch (err) {
     const message = err?.message || String(err);
+    const stderr = err?.stderr || '';
     console.error(`[remote-build] ${project_id} failed:`, message);
+    if (stderr) console.error(`[remote-build] stderr:`, typeof stderr === 'string' ? stderr.slice(0, 2000) : stderr);
     await updateSupabase(
       'jobs',
       { id: job_id },
