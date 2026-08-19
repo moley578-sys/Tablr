@@ -9,6 +9,7 @@ import { displayRestaurantName } from "@/lib/projects/display-name";
 import { canonicalPreviewPath } from "@/lib/previews/persist";
 import { vercelSiteHost, vercelSiteName } from "@/lib/site-url";
 import RegenerateSiteButton from "./regenerate-button";
+import QuickGenerate from "./quick-generate";
 
 function formatWhen(iso: string) {
   return new Intl.DateTimeFormat("en-US", {
@@ -200,6 +201,10 @@ export default async function AdminPage() {
           verified beta customers
         </p>
       </header>
+
+      <section className="mt-8">
+        <QuickGenerate />
+      </section>
 
       <section className="mt-10">
         <h2 className="font-[family-name:var(--font-display)] text-3xl">

@@ -67,12 +67,20 @@ const SCRAPE_RULES = [
   { re: /Writing|Saved|brand_colors/i, pct: 58, stage: "Saving what we found" },
 ];
 
+const STAGE_TIMEOUT_MS = {
+  scraping: 5 * 60 * 1000,
+  generating: 3 * 60 * 1000,
+  polishing: 2 * 60 * 1000,
+};
+
 function run(cmd, args, progress) {
   const fromPct = progress.fromPct;
   const toPct = progress.toPct;
+  const timeoutMs = progress.timeoutMs || STAGE_TIMEOUT_MS[progress.status] || 3 * 60 * 1000;
   return new Promise((resolve, reject) => {
-    logStream.write(`\n$ ${cmd} ${args.join(" ")}\n`);
+    logStream.write(`\n$ ${cmd} ${args.join(" ")} (timeout ${Math.round(timeoutMs / 1000)}s)\n`);
     let pct = fromPct;
+    let settled = false;
     writeStatus({
       status: progress.status,
       stage: progress.stage,
@@ -96,6 +104,12 @@ function run(cmd, args, progress) {
       windowsHide: true,
     });
 
+    const killTimer = setTimeout(() => {
+      if (settled) return;
+      logStream.write(`\n[timeout] ${progress.status} exceeded ${Math.round(timeoutMs / 1000)}s — killing\n`);
+      try { child.kill("SIGKILL"); } catch {}
+    }, timeoutMs);
+
     const onChunk = (d) => {
       logStream.write(d);
       const text = d.toString();
@@ -112,6 +126,8 @@ function run(cmd, args, progress) {
     child.stdout.on("data", onChunk);
     child.stderr.on("data", onChunk);
     child.on("error", (err) => {
+      settled = true;
+      clearTimeout(killTimer);
       clearInterval(heartbeat);
       reject(err);
     });
@@ -120,9 +136,13 @@ function run(cmd, args, progress) {
       if (pct < toPct - 2) bump(pct + 1);
     }, 2000);
 
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
+      settled = true;
+      clearTimeout(killTimer);
       clearInterval(heartbeat);
-      if (code === 0) {
+      if (signal === "SIGKILL" || signal === "SIGTERM") {
+        reject(new Error(`${progress.status} timed out after ${Math.round(timeoutMs / 1000)}s`));
+      } else if (code === 0) {
         writeStatus({
           status: progress.status,
           stage: progress.doneStage || progress.stage,
