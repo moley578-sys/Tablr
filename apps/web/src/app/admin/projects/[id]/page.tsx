@@ -18,7 +18,7 @@ import { isLocalPublicOrigin, publicSiteUrl, vercelSiteHost, vercelSiteName } fr
 import AdminProjectActions from "./actions";
 import AdminDomainPanel from "./domain-panel";
 import AdminPreviewControls from "./preview-controls";
-import RegenerateSiteButton from "../regenerate-button";
+import RegenerateSiteButton from "@/app/admin/regenerate-button";
 
 export default async function AdminProjectPage({
   params,
