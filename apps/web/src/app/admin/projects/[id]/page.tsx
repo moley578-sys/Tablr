@@ -14,10 +14,11 @@ import { getCurrentDomain, toPublic } from "@/lib/domains/service";
 import { BETA_TIMEZONE, betaApprovalCountsAsPaid } from "@/lib/beta/config";
 import { healBetaApprovedProject } from "@/lib/projects/unlock-setup";
 import { canonicalPreviewPath, canonicalPreviewUrl } from "@/lib/previews/persist";
-import { isLocalPublicOrigin, publicSiteUrl } from "@/lib/site-url";
+import { isLocalPublicOrigin, publicSiteUrl, vercelSiteHost, vercelSiteName } from "@/lib/site-url";
 import AdminProjectActions from "./actions";
 import AdminDomainPanel from "./domain-panel";
 import AdminPreviewControls from "./preview-controls";
+import RegenerateSiteButton from "../regenerate-button";
 
 export default async function AdminProjectPage({
   params,
@@ -103,6 +104,8 @@ export default async function AdminProjectPage({
   const previewUrl = canonicalPreviewUrl(id);
   const previewPath = canonicalPreviewPath(id);
   const siteUrl = publicSiteUrl();
+  const vercelHost = vercelSiteHost();
+  const vercelName = vercelSiteName();
   const localOrigin = isLocalPublicOrigin();
   const previewStatus =
     project.preview_status === "archived" ? "archived" : "active";
@@ -295,6 +298,17 @@ export default async function AdminProjectPage({
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-muted">
+              Vercel site
+            </dt>
+            <dd className="break-all">
+              {vercelName || vercelHost || "Not set"}
+              {vercelHost && vercelName && vercelName !== vercelHost ? (
+                <span className="mt-1 block text-xs text-muted">{vercelHost}</span>
+              ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-muted">
               Public Preview URL
             </dt>
             <dd className="break-all text-accent">{previewUrl}</dd>
@@ -359,6 +373,12 @@ export default async function AdminProjectPage({
           siteUrl={siteUrl}
           previewStatus={previewStatus}
         />
+        <div className="mt-3">
+          <RegenerateSiteButton
+            projectId={id}
+            restaurantName={restaurantName}
+          />
+        </div>
         <div className="mt-4 overflow-hidden rounded-xl border border-line">
           <iframe
             src={previewPath}

@@ -68,19 +68,19 @@ export function requiredRecords(
       type: "A",
       name: "@",
       value: targets.apexA[0],
-      purpose: "Sends yourrestaurant.com to the new Tablr site.",
+      purpose: `Sends ${domain} to the new Tablr site.`,
     },
     ...targets.apexA.slice(1).map((ip) => ({
       type: "A" as const,
       name: "@",
       value: ip,
-      purpose: "Additional address for yourrestaurant.com.",
+      purpose: `Additional address for ${domain}.`,
     })),
     {
       type: "CNAME",
       name: "www",
       value: targets.wwwCname,
-      purpose: "Sends www.yourrestaurant.com to the new Tablr site.",
+      purpose: `Sends www.${domain} to the new Tablr site.`,
     },
   ];
 }

@@ -54,7 +54,8 @@ export default function ProjectWorkspace({
   initialPreviewReady,
   autoStart,
   buildPriceLabel,
-  betaCustomerNumber,
+  vercelSiteHost,
+  vercelSiteName,
   hasAppointment: hasAppointmentInitial,
   appointmentAt: appointmentAtInitial,
   appointmentStatus: appointmentStatusInitial,
@@ -71,7 +72,8 @@ export default function ProjectWorkspace({
   initialPreviewReady: boolean;
   autoStart: boolean;
   buildPriceLabel: string;
-  betaCustomerNumber: number | null;
+  vercelSiteHost: string | null;
+  vercelSiteName: string | null;
   hasAppointment: boolean;
   appointmentAt: string | null;
   appointmentStatus: string | null;
@@ -213,6 +215,17 @@ export default function ProjectWorkspace({
         <p className="text-xs uppercase tracking-[0.18em] text-muted">
           Your new site
         </p>
+        {vercelSiteHost || vercelSiteName ? (
+          <p className="mt-2 text-sm text-muted">
+            Vercel site{" "}
+            <span className="break-all font-medium">
+              {vercelSiteName || vercelSiteHost}
+            </span>
+            {vercelSiteHost && vercelSiteName && vercelSiteName !== vercelSiteHost
+              ? ` · ${vercelSiteHost}`
+              : ""}
+          </p>
+        ) : null}
 
         {status === "none" && !setupUnlocked && (
           <div className="mt-4">
@@ -298,7 +311,7 @@ export default function ProjectWorkspace({
                 />
               )}
             </div>
-            <div className="mt-4">
+            <div className="mt-4 flex flex-wrap gap-2">
               <a
                 href={preview || previewUrl}
                 target="_blank"
@@ -307,6 +320,14 @@ export default function ProjectWorkspace({
               >
                 Open full preview
               </a>
+              <button
+                type="button"
+                onClick={startBuild}
+                disabled={busy}
+                className="inline-flex rounded-full border border-line px-5 py-2.5 text-sm font-medium hover:border-accent disabled:opacity-60"
+              >
+                {busy ? "Starting…" : "Regenerate site"}
+              </button>
             </div>
           </div>
         )}
@@ -388,7 +409,7 @@ export default function ProjectWorkspace({
               `Pay ${buildPriceLabel} in cash to your Tablr operator. Setup unlocks once Tablr verifies receipt.`}
           </p>
           <p className="mt-3 text-sm text-muted">
-            Payment method: <strong>cash only</strong> during the beta.
+            Payment method: <strong>cash only</strong>.
           </p>
         </section>
       )}
@@ -423,7 +444,6 @@ export default function ProjectWorkspace({
         <SetupPanel
           projectId={projectId}
           showGoLive={setupUnlocked}
-          betaCustomerNumber={betaCustomerNumber}
         />
       )}
     </div>

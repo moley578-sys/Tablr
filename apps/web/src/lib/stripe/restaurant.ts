@@ -1,6 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptSecret, encryptSecret, maskSecret } from "@/lib/crypto/secrets";
-import { applyCheckoutUrlToDist } from "@/lib/github/repository";
 import { publicOrigin } from "@/lib/site-url";
 
 const PLATFORM_KEY = (process.env.STRIPE_SECRET_KEY || "").trim();
@@ -30,7 +29,7 @@ function looksLikePaymentLink(value: string) {
   }
 }
 
-async function stripeGet(secret: string, pathname: string) {
+export async function stripeGet(secret: string, pathname: string) {
   const res = await fetch(`https://api.stripe.com/v1${pathname}`, {
     headers: { Authorization: `Bearer ${secret}` },
   });
@@ -38,7 +37,7 @@ async function stripeGet(secret: string, pathname: string) {
   return { ok: res.ok, status: res.status, body };
 }
 
-async function stripePost(
+export async function stripePost(
   secret: string,
   pathname: string,
   form: Record<string, string>,
@@ -153,6 +152,12 @@ export async function saveRestaurantStripeKey(opts: {
     if (error) throw new Error(error.message);
   }
 
+  try {
+    await ensureRestaurantWebhook(secret, opts.projectId, opts.ownerId);
+  } catch {
+    // Retrieve-on-return still confirms payment if webhook setup fails.
+  }
+
   return {
     livemode: Boolean(account.body?.livemode),
     last4: secret.slice(-4),
@@ -178,53 +183,67 @@ export async function loadRestaurantStripeSecret(ownerId: string) {
 export async function applyRestaurantCheckoutToJob(
   projectId: string,
   ownerId: string,
-  jobId: string,
+  jobId?: string | null,
 ) {
   const stripe = await loadRestaurantStripeSecret(ownerId);
-  const meta = stripe?.metadata || {};
-  const checkoutUrl = stripe
-    ? restaurantCheckoutUrl(projectId)
-    : typeof meta.payment_link === "string"
-      ? meta.payment_link
-      : null;
-  if (!checkoutUrl) return null;
-  applyCheckoutUrlToDist(jobId, checkoutUrl);
-  return checkoutUrl;
+  if (!stripe) return null;
+  const { publishRestaurantOrdering } = await import("@/lib/orders/surface");
+  return publishRestaurantOrdering({ projectId, ownerId, jobId: jobId || null });
 }
 
-export async function createRestaurantCheckoutSession(opts: {
+export async function ensureRestaurantWebhook(
+  secret: string,
+  projectId: string,
+  ownerId: string,
+) {
+  const url = `${publicOrigin()}/api/webhooks/stripe/${projectId}`;
+  const created = await stripePost(secret, "/webhook_endpoints", {
+    url,
+    "enabled_events[0]": "checkout.session.completed",
+    "enabled_events[1]": "checkout.session.expired",
+    "enabled_events[2]": "checkout.session.async_payment_failed",
+    description: "Tablr restaurant orders",
+  });
+  if (!created.ok) {
+    if (/already exists|url/i.test(String(created.body?.error?.message || ""))) {
+      return;
+    }
+    throw new Error(created.body?.error?.message || "Could not register Stripe webhook.");
+  }
+  const hookSecret = created.body?.secret;
+  if (typeof hookSecret !== "string" || !hookSecret) return;
+
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("owner_connections")
+    .select("id, metadata")
+    .eq("owner_id", ownerId)
+    .eq("provider", "stripe")
+    .maybeSingle();
+  if (!data?.id) return;
+  const metadata = {
+    ...((data.metadata || {}) as Record<string, unknown>),
+    webhook_url: url,
+    webhook_id: created.body?.id || null,
+    webhook_secret_ref: encryptSecret(hookSecret),
+  };
+  await admin.from("owner_connections").update({ metadata }).eq("id", data.id);
+}
+
+export async function loadRestaurantWebhookSecret(ownerId: string): Promise<string | null> {
+  const stored = await loadRestaurantStripeSecret(ownerId);
+  const ref = stored?.metadata?.webhook_secret_ref;
+  if (typeof ref !== "string" || !ref) return null;
+  return decryptSecret(ref);
+}
+
+export async function createRestaurantCheckoutSession(_opts: {
   ownerId: string;
   projectId: string;
   restaurantName: string;
   amountCents: number;
   successUrl: string;
   cancelUrl: string;
-}) {
-  const stored = await loadRestaurantStripeSecret(opts.ownerId);
-  if (!stored) {
-    throw new Error("This restaurant has not connected Stripe yet.");
-  }
-  if (!Number.isFinite(opts.amountCents) || opts.amountCents < 50) {
-    throw new Error("Cart total is too small to check out.");
-  }
-  if (opts.amountCents > 500_000) {
-    throw new Error("Cart total is too large.");
-  }
-
-  const name = opts.restaurantName || "Restaurant order";
-  const session = await stripePost(stored.secret, "/checkout/sessions", {
-    mode: "payment",
-    success_url: opts.successUrl,
-    cancel_url: opts.cancelUrl,
-    "line_items[0][quantity]": "1",
-    "line_items[0][price_data][currency]": "usd",
-    "line_items[0][price_data][unit_amount]": String(Math.round(opts.amountCents)),
-    "line_items[0][price_data][product_data][name]": name,
-  });
-  if (!session.ok || !session.body?.url) {
-    const message =
-      session.body?.error?.message || "Stripe could not start checkout.";
-    throw new Error(message);
-  }
-  return session.body.url as string;
+}): Promise<never> {
+  throw new Error("Checkout must POST cart lines. Client-supplied amounts are not accepted.");
 }

@@ -50,6 +50,39 @@ export function publicOrigin(): string {
   return "http://localhost:3000";
 }
 
+/** Production Vercel hostname for this Tablr app, e.g. tablr-web-rouge.vercel.app. */
+export function vercelSiteHost(): string | null {
+  const named = (
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL ||
+    ""
+  ).trim();
+  if (named) {
+    const host = hostFromUrlOrHost(named);
+    if (host && !isLocalHost(host)) return host;
+  }
+  try {
+    const host = new URL(publicOrigin()).hostname;
+    if (host && !isLocalHost(host)) return host;
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+/** Vercel project name shown in the dashboard (host without .vercel.app). */
+export function vercelSiteName(): string | null {
+  const explicit = (
+    process.env.VERCEL_PROJECT_NAME ||
+    process.env.NEXT_PUBLIC_VERCEL_PROJECT_NAME ||
+    ""
+  ).trim();
+  if (explicit) return explicit;
+  const host = vercelSiteHost();
+  if (!host) return null;
+  return host.replace(/\.vercel\.app$/i, "");
+}
+
 /** Origin for auth emails. Prefer the live request host over a localhost env value. */
 export function originFromRequest(req: Request): string {
   const proto = (req.headers.get("x-forwarded-proto") || "https")

@@ -1,6 +1,28 @@
-/** Parse and normalize a customer-entered restaurant domain. */
+/** Parse and normalize a restaurant domain. */
 
 const RESERVED = new Set(["localhost"]);
+
+/** Hosted platforms — not a domain guests should type in a browser. */
+const PLATFORM_SUFFIXES = [
+  "ordercounter.com",
+  "toasttab.com",
+  "toast.com",
+  "squarespace.com",
+  "wixsite.com",
+  "wix.com",
+  "weebly.com",
+  "chownow.com",
+  "spoton.com",
+  "olo.com",
+  "myshopify.com",
+  "square.site",
+  "godaddysites.com",
+  "wordpress.com",
+  "blogspot.com",
+  "github.io",
+  "netlify.app",
+  "vercel.app",
+];
 
 export class DomainParseError extends Error {
   constructor(message: string) {
@@ -56,4 +78,56 @@ export function wwwHost(domain: string): string {
 
 export function txtHost(domain: string): string {
   return `_tablr-verification.${domain}`;
+}
+
+export function isPlatformHost(host: string): boolean {
+  const h = host.replace(/^www\./i, "").toLowerCase();
+  return PLATFORM_SUFFIXES.some((suffix) => h === suffix || h.endsWith(`.${suffix}`));
+}
+
+function extractHost(raw: string): string | null {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return null;
+  try {
+    const withScheme =
+      hasScheme(trimmed) || trimmed.startsWith("//")
+        ? trimmed.startsWith("//")
+          ? `https:${trimmed}`
+          : trimmed
+        : `https://${trimmed}`;
+    const url = new URL(withScheme);
+    return url.hostname.replace(/^www\./i, "").toLowerCase() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Domain guests should use, taken from the current-site URL they already gave us.
+ * Ordering-platform hosts are skipped — those are not the restaurant's domain.
+ */
+export function domainFromSourceUrl(raw?: string | null): string | null {
+  const host = extractHost(String(raw || ""));
+  if (!host || isPlatformHost(host)) return null;
+  try {
+    return normalizeDomain(host);
+  } catch {
+    return null;
+  }
+}
+
+/** Accept a bare domain or a full URL; reject ordering-platform hosts. */
+export function parseCustomerDomain(input: string): string {
+  const trimmed = String(input || "").trim();
+  if (!trimmed) {
+    throw new DomainParseError("Enter the domain you want guests to use.");
+  }
+  const host = extractHost(trimmed);
+  if (host && isPlatformHost(host)) {
+    throw new DomainParseError(
+      "That's a hosted ordering page, not the restaurant's domain. Enter the address guests type in the browser, like yourrestaurant.com.",
+    );
+  }
+  if (host) return normalizeDomain(host);
+  return normalizeDomain(trimmed);
 }

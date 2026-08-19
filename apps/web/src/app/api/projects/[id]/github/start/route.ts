@@ -19,7 +19,7 @@ export async function GET(
     return NextResponse.json(
       {
         error:
-          "GitHub OAuth is not configured. Paste the restaurant GitHub username instead.",
+          "GitHub OAuth is not configured. Enter your GitHub username instead.",
       },
       { status: 400 },
     );

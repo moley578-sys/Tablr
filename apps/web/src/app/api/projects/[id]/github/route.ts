@@ -45,7 +45,7 @@ export async function POST(
   const login = String(body.login || body.username || "").trim();
   if (!login) {
     return NextResponse.json(
-      { error: "Enter the restaurant owner's GitHub username." },
+      { error: "Enter your GitHub username." },
       { status: 400 },
     );
   }

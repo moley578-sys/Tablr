@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireProjectOwner } from "@/lib/projects/access";
 import { isSetupUnlocked } from "@/lib/projects/status";
+import { domainFromSourceUrl } from "@/lib/domains/parse";
 import {
   getCurrentDomain,
   isDomainParseError,
   saveProjectDomain,
   toPublic,
 } from "@/lib/domains/service";
+import { vercelSiteHost, vercelSiteName } from "@/lib/site-url";
 
 export async function GET(
   _req: Request,
@@ -18,7 +20,15 @@ export async function GET(
     return NextResponse.json({ error: ctx.error }, { status: ctx.status });
   }
   const row = await getCurrentDomain(id);
-  return NextResponse.json(toPublic(row));
+  const suggestedDomain = domainFromSourceUrl(ctx.project.source_url);
+  return NextResponse.json({
+    ...toPublic(row),
+    suggestedDomain,
+    sourceUrl: ctx.project.source_url,
+    restaurantName: ctx.project.restaurant_name,
+    vercelSiteHost: vercelSiteHost(),
+    vercelSiteName: vercelSiteName(),
+  });
 }
 
 export async function POST(
@@ -38,14 +48,26 @@ export async function POST(
   }
 
   const body = await req.json().catch(() => ({}));
+  const input =
+    String(body.domain || "").trim() ||
+    domainFromSourceUrl(ctx.project.source_url) ||
+    "";
   try {
     const saved = await saveProjectDomain({
       projectId: id,
       ownerId: ctx.user.id,
-      input: String(body.domain || ""),
+      input,
       dnsProvider: body.dnsProvider ? String(body.dnsProvider) : undefined,
     });
-    return NextResponse.json({ ok: true, ...saved });
+    return NextResponse.json({
+      ok: true,
+      ...saved,
+      suggestedDomain: domainFromSourceUrl(ctx.project.source_url),
+      sourceUrl: ctx.project.source_url,
+      restaurantName: ctx.project.restaurant_name,
+      vercelSiteHost: vercelSiteHost(),
+      vercelSiteName: vercelSiteName(),
+    });
   } catch (err) {
     const status = isDomainParseError(err) ? 400 : 400;
     return NextResponse.json(

@@ -23,7 +23,7 @@ const statusPath = path.join(__dirname, "..", "src", "lib", "projects", "status.
 const statusSrc = fs.readFileSync(statusPath, "utf8");
 assert.match(statusSrc, /generated/);
 assert.match(statusSrc, /payment_verified/);
-assert.match(statusSrc, /isBetaActive/);
+assert.match(statusSrc, /isSetupUnlocked/);
 
 const configPath = path.join(__dirname, "..", "src", "lib", "beta", "config.ts");
 const configSrc = fs.readFileSync(configPath, "utf8");

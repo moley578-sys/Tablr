@@ -7,6 +7,7 @@ import { isPreviewReady, isSetupUnlocked } from "@/lib/projects/status";
 import { displayRestaurantName } from "@/lib/projects/display-name";
 import { canonicalPreviewPath } from "@/lib/previews/persist";
 import { betaApprovalCountsAsPaid } from "@/lib/beta/config";
+import { vercelSiteHost, vercelSiteName } from "@/lib/site-url";
 import ProjectWorkspace from "./workspace";
 
 type BuildStatus =
@@ -139,7 +140,8 @@ export default async function ProjectPage({
           initialPreviewReady={initialPreviewReady}
           autoStart={autoStart}
           buildPriceLabel={INITIAL_BUILD_LABEL}
-          betaCustomerNumber={project.beta_customer_number}
+          vercelSiteHost={vercelSiteHost()}
+          vercelSiteName={vercelSiteName()}
           hasAppointment={Boolean(appointment)}
           appointmentAt={appointment?.scheduled_at ?? null}
           appointmentStatus={appointment?.status ?? null}

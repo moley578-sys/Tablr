@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isPlatformAdmin } from "@/lib/auth/admin";
 import { formatCents, ORDER_PLATFORM_FEE_BPS } from "@/lib/pricing";
 import { can, ROLE_LABEL, type ProjectRole } from "@/lib/permissions";
+import OrdersPanel from "./orders-panel";
 
 type OrderRow = {
   id: string;
@@ -65,9 +66,10 @@ export default async function DashboardPage() {
     const { data } = await supabase
       .from("orders")
       .select(
-        "id, order_number, customer_name, fulfillment, status, total_cents, placed_at",
+        "id, order_number, customer_name, fulfillment, status, total_cents, placed_at, payment_status",
       )
       .eq("project_id", project.id)
+      .eq("payment_status", "paid")
       .order("placed_at", { ascending: false })
       .limit(10);
     orders = (data as OrderRow[]) ?? [];
@@ -204,46 +206,8 @@ export default async function DashboardPage() {
         )}
       </section>
 
-      {can(role, "view_orders") ? (
-        <section className="mt-10">
-          <h2 className="font-[family-name:var(--font-display)] text-2xl">
-            Orders
-          </h2>
-          <ul className="mt-4 space-y-3">
-            {orders.length === 0 ? (
-              <li className="rounded-2xl border border-dashed border-line px-5 py-8 text-sm text-muted">
-                No orders yet. They&apos;ll appear here the moment a guest checks
-                out on your site.
-              </li>
-            ) : (
-              orders.map((order) => (
-                <li
-                  key={order.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-panel/50 px-5 py-4"
-                >
-                  <div>
-                    <p className="font-medium">
-                      #{order.order_number}{" "}
-                      {order.customer_name ? `· ${order.customer_name}` : ""}
-                    </p>
-                    <p className="mt-1 text-sm text-muted">
-                      {order.fulfillment.replace("_", " ")} ·{" "}
-                      {new Date(order.placed_at).toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-medium">
-                      {formatCents(order.total_cents)}
-                    </p>
-                    <p className="mt-1 text-xs uppercase tracking-wide text-accent">
-                      {order.status}
-                    </p>
-                  </div>
-                </li>
-              ))
-            )}
-          </ul>
-        </section>
+      {can(role, "view_orders") && project ? (
+        <OrdersPanel projectId={project.id} />
       ) : null}
 
       {can(role, "manage_team") && project ? (

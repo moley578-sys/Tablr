@@ -63,9 +63,7 @@ export async function POST(
     ownerId: project.owner_id,
     kind: "payment_verified",
     title: "Payment confirmed — setup unlocked",
-    body: unlocked.betaCustomerNumber
-      ? `You're beta customer #${unlocked.betaCustomerNumber} — 0% Tablr transaction fees apply.`
-      : "Complete Stripe, GitHub, and domain setup to go live.",
+    body: "Complete Stripe, GitHub, and domain setup to go live.",
   });
 
   return NextResponse.json({

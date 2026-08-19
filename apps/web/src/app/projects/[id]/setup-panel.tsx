@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import DomainPanel from "./domain-panel";
+import DomainPanel, { type DomainStepStatus } from "./domain-panel";
 
 type StripeStatus = {
   connected: boolean;
@@ -20,11 +20,9 @@ type GithubStatus = {
 export default function SetupPanel({
   projectId,
   showGoLive,
-  betaCustomerNumber,
 }: {
   projectId: string;
   showGoLive: boolean;
-  betaCustomerNumber: number | null;
 }) {
   const [stripe, setStripe] = useState<StripeStatus | null>(null);
   const [github, setGithub] = useState<GithubStatus | null>(null);
@@ -32,10 +30,16 @@ export default function SetupPanel({
   const [githubLogin, setGithubLogin] = useState("");
   const [stripeBusy, setStripeBusy] = useState(false);
   const [githubBusy, setGithubBusy] = useState(false);
+  const [launchBusy, setLaunchBusy] = useState(false);
   const [stripeError, setStripeError] = useState<string | null>(null);
   const [githubError, setGithubError] = useState<string | null>(null);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const [stripeOk, setStripeOk] = useState(false);
   const [githubOk, setGithubOk] = useState(false);
+  const [domainStatus, setDomainStatus] = useState<DomainStepStatus>({
+    verificationStatus: "not_started",
+    domain: null,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -109,41 +113,61 @@ export default function SetupPanel({
     }
   }
 
+  async function goLive() {
+    setLaunchBusy(true);
+    setLaunchError(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/domain/launch`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not go live");
+      setDomainStatus({
+        verificationStatus: data.verificationStatus || "live",
+        domain: data.domain || domainStatus.domain,
+      });
+    } catch (err) {
+      setLaunchError(err instanceof Error ? err.message : "Could not go live");
+    } finally {
+      setLaunchBusy(false);
+    }
+  }
+
+  const domainVerified =
+    domainStatus.verificationStatus === "verified" ||
+    domainStatus.verificationStatus === "live";
+  const isLive = domainStatus.verificationStatus === "live";
+
   return (
     <section>
       <h2 className="font-[family-name:var(--font-display)] text-2xl">
         Finish setup
       </h2>
-      {betaCustomerNumber ? (
-        <p className="mt-2 text-sm text-emerald-300">
-          Beta customer #{betaCustomerNumber} — 0% Tablr transaction fees on orders.
-        </p>
-      ) : (
-        <p className="mt-2 text-sm text-muted">
-          Your meeting is confirmed. Connect Stripe so orders go to the restaurant,
-          then connect GitHub so we can transfer the site repository to you.
-        </p>
-      )}
+      <p className="mt-2 text-sm text-muted">
+        Connect your Stripe account so orders go to you, then connect GitHub so
+        we can transfer the site repository. After that, swap your current
+        domain onto the new site.
+      </p>
 
       <ol className="mt-4 space-y-3">
         <li className="rounded-2xl border border-line bg-panel/60 px-5 py-4">
           <p className="text-xs text-muted">Step 1</p>
           <p className="mt-1 font-medium">Connect Stripe</p>
           <p className="mt-1 text-sm text-muted">
-            Paste the restaurant&apos;s Stripe secret key from Developers → API keys.
-            We encrypt it and never put it in the website or GitHub. Checkout uses it
-            on the server so orders land in their Stripe account.
+            Paste your Stripe secret key from Developers → API keys. We encrypt it
+            and never put it in the website or GitHub. Checkout uses it on the
+            server so orders land in your Stripe account.
           </p>
           {stripe?.connected ? (
             <p className="mt-3 text-sm text-emerald-300">
               Connected{stripe.livemode === false ? " (test mode)" : ""}
               {stripe.last4 ? ` · …${stripe.last4}` : ""}. You can replace the key
-              below if they rotate it.
+              below if you rotate it.
             </p>
           ) : null}
           <form onSubmit={saveStripe} className="mt-4 space-y-3">
             <label className="block text-sm" htmlFor="stripe-key">
-              Stripe secret key
+              Your Stripe secret key
             </label>
             <input
               id="stripe-key"
@@ -165,7 +189,7 @@ export default function SetupPanel({
             </button>
             {stripeOk ? (
               <p className="text-sm text-emerald-300">
-                Stripe is connected. Purchasing on the new site now uses this account.
+                Stripe is connected. Purchasing on the new site now uses your account.
               </p>
             ) : null}
             {stripeError ? (
@@ -178,14 +202,15 @@ export default function SetupPanel({
           <p className="text-xs text-muted">Step 2</p>
           <p className="mt-1 font-medium">Connect GitHub — transfers the site</p>
           <p className="mt-1 text-sm text-muted">
-            Connecting their GitHub user transfers the modernized-site repository to
-            them. They must accept the transfer in GitHub after we send it.
+            Connect your GitHub account so we can transfer the modernized-site
+            repository to you. You must accept the transfer in GitHub after we
+            send it.
           </p>
           {github?.connected ? (
             <p className="mt-3 text-sm text-emerald-300">
               Requested for @{github.login}.
               {github.transferStatus === "pending_acceptance"
-                ? " They need to accept the repository transfer in GitHub."
+                ? " Accept the repository transfer in GitHub."
                 : null}{" "}
               {github.repoUrl ? (
                 <a
@@ -209,26 +234,28 @@ export default function SetupPanel({
               >
                 {github.repoUrl}
               </a>
-              . Connect their GitHub user to transfer it.
+              . Connect your GitHub user to transfer it.
             </p>
           ) : null}
           {github?.oauth ? (
             <a
               href={`/api/projects/${projectId}/github/start`}
-              className="mt-4 inline-flex rounded-full border border-line px-5 py-2.5 text-sm hover:border-accent"
+              className="mt-4 inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-[#1a1208]"
             >
               Connect with GitHub
             </a>
           ) : null}
           <form onSubmit={saveGithub} className="mt-4 space-y-3">
             <label className="block text-sm" htmlFor="github-login">
-              GitHub username
+              {github?.oauth
+                ? "Or enter your GitHub username"
+                : "Your GitHub username"}
             </label>
             <input
               id="github-login"
               value={githubLogin}
               onChange={(e) => setGithubLogin(e.target.value)}
-              placeholder="their-github-username"
+              placeholder="your-github-username"
               className="w-full rounded-xl border border-line bg-panel px-3 py-2 outline-none focus:border-accent"
               required
             />
@@ -241,7 +268,7 @@ export default function SetupPanel({
             </button>
             {githubOk ? (
               <p className="text-sm text-emerald-300">
-                Transfer requested. They should accept it from GitHub&apos;s email or
+                Transfer requested. Accept it from GitHub&apos;s email or
                 notifications.
               </p>
             ) : null}
@@ -254,7 +281,7 @@ export default function SetupPanel({
         {showGoLive ? (
           <>
             <li className="rounded-2xl border border-line bg-panel/60 px-5 py-4">
-              <DomainPanel projectId={projectId} />
+              <DomainPanel projectId={projectId} onStatus={setDomainStatus} />
             </li>
             <li className="rounded-2xl border border-line bg-panel/60 px-5 py-4">
               <p className="text-xs text-muted">Step 4</p>
@@ -263,6 +290,33 @@ export default function SetupPanel({
                 After the domain verifies, publish so guests use the new site.
                 The current website stays until DNS is switched.
               </p>
+              {isLive ? (
+                <p className="mt-3 text-sm text-emerald-300">
+                  Live
+                  {domainStatus.domain ? ` at ${domainStatus.domain}` : ""}.
+                </p>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={launchBusy || !domainVerified}
+                    onClick={goLive}
+                    className="mt-4 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-[#1a1208] disabled:opacity-60"
+                  >
+                    {launchBusy ? "Publishing…" : "Go live"}
+                  </button>
+                  {!domainVerified ? (
+                    <p className="mt-2 text-sm text-muted">
+                      {domainStatus.domain
+                        ? "Verify DNS in step 3 before going live."
+                        : "Add and verify your domain in step 3 first."}
+                    </p>
+                  ) : null}
+                </>
+              )}
+              {launchError ? (
+                <p className="mt-3 text-sm text-red-300">{launchError}</p>
+              ) : null}
             </li>
           </>
         ) : null}

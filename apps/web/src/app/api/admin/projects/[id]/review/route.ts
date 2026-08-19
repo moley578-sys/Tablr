@@ -63,9 +63,7 @@ export async function POST(
         ownerId: project.owner_id,
         kind: "admin_approved",
         title: "Your site is approved",
-        body: unlocked.betaCustomerNumber
-          ? `You're beta customer #${unlocked.betaCustomerNumber}. Connect Stripe, GitHub, and your domain to go live.`
-          : "Connect Stripe, GitHub, and your domain to go live.",
+        body: "Connect Stripe, GitHub, and your domain to go live.",
       });
       return NextResponse.json({
         ok: true,

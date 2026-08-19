@@ -11,7 +11,7 @@ import {
   type HostingTargets,
 } from "@/lib/domains/hosting";
 import { liveDnsLookup, probeSsl } from "@/lib/domains/lookup";
-import { normalizeDomain, wwwHost } from "@/lib/domains/parse";
+import { parseCustomerDomain, wwwHost } from "@/lib/domains/parse";
 import { providerById, type ProviderId } from "@/lib/domains/providers";
 import { verifyDomainDns, type DnsLookup } from "@/lib/domains/verify";
 import { PROJECT_STATUS } from "@/lib/projects/status";
@@ -72,6 +72,7 @@ export type DomainPublic = {
   hostingReady: boolean;
   canonical: "apex" | "www" | null;
   nameservers: string[];
+  dnsProviderHelpUrl: string | null;
 };
 
 function newToken() {
@@ -83,7 +84,7 @@ function admin() {
 }
 
 export function publicMessage(row: DomainRow | null, targets: HostingTargets | null): string {
-  if (!row) return "What domain do you want to use for your restaurant?";
+  if (!row) return "We'll look up where this domain's DNS is hosted.";
   if (!targets) return "Tablr hosting targets are not configured yet. Your operator will finish this.";
   switch (row.verification_status) {
     case "verifying":
@@ -99,7 +100,7 @@ export function publicMessage(row: DomainRow | null, targets: HostingTargets | n
     case "awaiting_dns":
       return "Add the records below, then verify. Your current website stays up until DNS changes.";
     default:
-      return "What domain do you want to use for your restaurant?";
+      return "Confirm where you edit DNS, add the records, then verify.";
   }
 }
 
@@ -135,6 +136,7 @@ export function toPublic(row: DomainRow | null): DomainPublic {
     lastVerificationError: row?.last_verification_error ?? null,
     verifiedAt: row?.verified_at ?? null,
     canAutoConnect: Boolean(dns?.hasDnsApi),
+    dnsProviderHelpUrl: dns && dns.id !== "other" ? dns.helpUrl : null,
     hostingReady: Boolean(targets),
     canonical: targets?.canonical ?? null,
     nameservers: Array.isArray(meta.nameservers) ? (meta.nameservers as string[]) : [],
@@ -179,7 +181,7 @@ export async function saveProjectDomain(opts: {
   dnsProvider?: string;
   lookup?: DnsLookup;
 }): Promise<DomainPublic> {
-  const domain = normalizeDomain(opts.input);
+  const domain = parseCustomerDomain(opts.input);
   await assertDomainFree(domain, opts.projectId);
 
   const current = await getCurrentDomain(opts.projectId);

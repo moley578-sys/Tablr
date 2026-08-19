@@ -84,6 +84,8 @@ const migration = fs.readFileSync(
 assert.match(siteUrlSrc, /\/projects\/\$\{projectId\}\/preview/);
 assert.match(siteUrlSrc, /NEXT_PUBLIC_APP_URL/);
 assert.match(siteUrlSrc, /NEXT_PUBLIC_SITE_URL/);
+assert.match(siteUrlSrc, /vercelSiteHost/);
+assert.match(siteUrlSrc, /vercelSiteName/);
 assert.doesNotMatch(siteUrlSrc, /tablr\.example\.com/);
 assert.match(persistSrc, /export \{ canonicalPreviewPath, canonicalPreviewUrl \}/);
 assert.match(adminProjectSrc, /Public Preview URL/);
@@ -141,9 +143,14 @@ assert.doesNotMatch(workspaceSrc, /Archive Preview/);
 // Admin dashboard surfaces outreach fields.
 assert.match(adminPageSrc, /Open Preview/);
 assert.match(adminPageSrc, /preview_status/);
+assert.match(adminPageSrc, /Vercel site/);
+assert.match(adminPageSrc, /RegenerateSiteButton/);
 assert.match(adminProjectSrc, /Date generated/);
 assert.match(adminProjectSrc, /Last regenerated/);
 assert.match(adminProjectSrc, /AdminPreviewControls/);
+assert.match(adminProjectSrc, /Vercel site/);
+assert.match(workspaceSrc, /Regenerate site/);
+assert.doesNotMatch(workspaceSrc, /Beta customer/);
 
 // Schema: active/archived only, default active.
 assert.match(migration, /preview_status text not null default 'active'/);

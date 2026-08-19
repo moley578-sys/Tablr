@@ -15,6 +15,7 @@ import {
 } from "@/lib/previews/persist";
 import { applyRestaurantCheckoutToJob } from "@/lib/stripe/restaurant";
 import { syncLatestProjectDist } from "@/lib/github/repository";
+import { syncProjectLocations } from "@/lib/orders/locations";
 
 const IN_PROGRESS = ["scraping", "generating", "polishing", "verifying"];
 
@@ -142,9 +143,18 @@ export async function GET(
       }
       if (justFinished) {
         try {
+          await syncProjectLocations({
+            projectId: id,
+            ownerId: project.owner_id,
+            jobId: job.id,
+          });
+        } catch {
+          // Location picker can still be filled when they connect Stripe.
+        }
+        try {
           await applyRestaurantCheckoutToJob(id, project.owner_id, job.id);
         } catch {
-          // Platform checkout URL stays until they connect Stripe.
+          // Preview stays on inquiry until they connect Stripe.
         }
         try {
           await syncLatestProjectDist(id);

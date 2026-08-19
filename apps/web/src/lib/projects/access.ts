@@ -1,18 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { PROJECT_STATUS } from "@/lib/projects/status";
-
-const CONNECTION_STATUSES = new Set([
-  PROJECT_STATUS.ADMIN_REVIEW,
-  PROJECT_STATUS.APPROVED,
-  PROJECT_STATUS.PAYMENT_PENDING,
-  PROJECT_STATUS.AWAITING_PAYMENT,
-  PROJECT_STATUS.PAYMENT_VERIFIED,
-  PROJECT_STATUS.PAID,
-  PROJECT_STATUS.SETUP,
-  PROJECT_STATUS.LIVE,
-  PROJECT_STATUS.DEPLOYED,
-]);
+import { isSetupUnlocked } from "@/lib/projects/status";
 
 export async function requireProjectOwner(projectId: string) {
   const supabase = await createClient();
@@ -37,6 +25,43 @@ export async function requireProjectOwner(projectId: string) {
   return { supabase, user, project };
 }
 
+/** True when the caller owns the project or is an active team member. */
+export async function requireProjectAccess(projectId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "unauthorized" as const, status: 401 as const };
+
+  const { data: project } = await supabase
+    .from("projects")
+    .select(
+      "id, owner_id, restaurant_name, source_url, status, setup_unlocked, github_repository_url, github_repository_name, github_repository_owner",
+    )
+    .eq("id", projectId)
+    .maybeSingle();
+
+  if (!project) return { error: "not found" as const, status: 404 as const };
+
+  let role: "owner" | "manager" | "staff" | null = null;
+  if (project.owner_id === user.id) {
+    role = "owner";
+  } else {
+    const { data: membership } = await supabase
+      .from("team_members")
+      .select("role")
+      .eq("project_id", projectId)
+      .eq("member_id", user.id)
+      .eq("status", "active")
+      .maybeSingle();
+    const r = membership?.role;
+    if (r === "manager" || r === "staff" || r === "owner") role = r;
+  }
+  if (!role) return { error: "forbidden" as const, status: 403 as const };
+
+  return { supabase, user, project, role };
+}
+
 /** Stripe + GitHub setup unlocks after the operator confirms the meeting. */
 export async function connectionsUnlockedForProject(projectId: string) {
   const admin = createAdminClient();
@@ -46,8 +71,7 @@ export async function connectionsUnlockedForProject(projectId: string) {
     .eq("id", projectId)
     .maybeSingle();
   if (!project) return false;
-  if (project.setup_unlocked) return true;
-  if ((CONNECTION_STATUSES as Set<string>).has(project.status)) return true;
+  if (isSetupUnlocked(project.status, project.setup_unlocked)) return true;
   const { data: meeting } = await admin
     .from("appointments")
     .select("id")

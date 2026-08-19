@@ -7,6 +7,8 @@ import { BETA_CUSTOMER_LIMIT } from "@/lib/pricing";
 import { BETA_TIMEZONE, isBetaActive } from "@/lib/beta/config";
 import { displayRestaurantName } from "@/lib/projects/display-name";
 import { canonicalPreviewPath } from "@/lib/previews/persist";
+import { vercelSiteHost, vercelSiteName } from "@/lib/site-url";
+import RegenerateSiteButton from "./regenerate-button";
 
 function formatWhen(iso: string) {
   return new Intl.DateTimeFormat("en-US", {
@@ -38,6 +40,8 @@ function PreviewSummary({
   customerStatus,
   appointmentLabel,
   payment,
+  vercelHost,
+  vercelName,
 }: {
   projectId: string;
   previewStatus?: string | null;
@@ -46,6 +50,8 @@ function PreviewSummary({
   customerStatus: string;
   appointmentLabel: string;
   payment: string;
+  vercelHost: string | null;
+  vercelName: string | null;
 }) {
   const archived = previewStatus === "archived";
   return (
@@ -58,6 +64,12 @@ function PreviewSummary({
         {generatedAt ? `Generated ${formatWhen(generatedAt)}` : "Not generated yet"}
         {regeneratedAt ? ` · last regenerated ${formatWhen(regeneratedAt)}` : ""}
       </p>
+      {vercelHost || vercelName ? (
+        <p className="mt-1 break-all text-xs text-muted">
+          Vercel site {vercelName || vercelHost}
+          {vercelHost && vercelName && vercelName !== vercelHost ? ` · ${vercelHost}` : ""}
+        </p>
+      ) : null}
       <p className="mt-1 break-all text-xs text-accent">
         {canonicalPreviewPath(projectId)}
       </p>
@@ -174,6 +186,9 @@ export default async function AdminPage() {
     }
   }
 
+  const vercelHost = vercelSiteHost();
+  const vercelName = vercelSiteName();
+
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-6 py-10">
       <header className="border-b border-line pb-6">
@@ -232,6 +247,8 @@ export default async function AdminPage() {
                           : "confirmed"
                       }
                       payment={paymentLabel(p.setup_unlocked, purchase)}
+                      vercelHost={vercelHost}
+                      vercelName={vercelName}
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -243,6 +260,10 @@ export default async function AdminPage() {
                     >
                       Open Preview
                     </a>
+                    <RegenerateSiteButton
+                      projectId={p.id}
+                      restaurantName={displayRestaurantName(p, "Restaurant")}
+                    />
                     <Link
                       href={`/admin/projects/${p.id}`}
                       className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-[#1a1208]"
@@ -296,6 +317,8 @@ export default async function AdminPage() {
                           : "none"
                       }
                       payment={paymentLabel(p.setup_unlocked, purchase)}
+                      vercelHost={vercelHost}
+                      vercelName={vercelName}
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -307,6 +330,10 @@ export default async function AdminPage() {
                     >
                       Open Preview
                     </a>
+                    <RegenerateSiteButton
+                      projectId={p.id}
+                      restaurantName={displayRestaurantName(p, "Restaurant")}
+                    />
                     <Link
                       href={`/admin/projects/${p.id}`}
                       className="rounded-full border border-line px-4 py-2 text-sm hover:border-accent"
@@ -360,6 +387,8 @@ export default async function AdminPage() {
                           : "none"
                       }
                       payment={paymentLabel(p.setup_unlocked, purchase)}
+                      vercelHost={vercelHost}
+                      vercelName={vercelName}
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -371,6 +400,10 @@ export default async function AdminPage() {
                     >
                       Open Preview
                     </a>
+                    <RegenerateSiteButton
+                      projectId={p.id}
+                      restaurantName={displayRestaurantName(p, "Restaurant")}
+                    />
                     <Link
                       href={`/admin/projects/${p.id}`}
                       className="rounded-full border border-line px-4 py-2 text-sm hover:border-accent"

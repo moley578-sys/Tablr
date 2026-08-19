@@ -50,8 +50,10 @@ export async function POST(
       paymentLink,
     });
     const jobId = await latestJobId(id);
-    if (jobId) {
+    try {
       await applyRestaurantCheckoutToJob(id, ctx.user.id, jobId);
+    } catch {
+      // Key is saved even if the preview cannot be patched yet.
     }
     try {
       await syncLatestProjectDist(id);

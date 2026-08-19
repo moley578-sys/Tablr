@@ -18,10 +18,13 @@ function loadParse() {
   let code = fs.readFileSync(src("lib/domains/parse.ts"), "utf8");
   code = code.replace(/export class /g, "class ");
   code = code.replace(/export function /g, "function ");
+  code = code.replace(/: string \| null/g, "");
   code = code.replace(/: string/g, "");
-  const sandbox = { module: { exports: {} }, exports: {} };
+  code = code.replace(/: boolean/g, "");
+  code = code.replace(/\braw\?/g, "raw");
+  const sandbox = { module: { exports: {} }, exports: {}, URL, Set };
   vm.runInNewContext(
-    `${code}\nmodule.exports = { normalizeDomain, DomainParseError, wwwHost, txtHost };`,
+    `${code}\nmodule.exports = { normalizeDomain, DomainParseError, wwwHost, txtHost, domainFromSourceUrl, parseCustomerDomain, isPlatformHost };`,
     sandbox,
   );
   return sandbox.module.exports;
@@ -55,6 +58,22 @@ throws(() => parse.normalizeDomain("tacoselcaporal.com/menu"), /paths|search/);
 throws(() => parse.normalizeDomain("tacoselcaporal.com?ref=1"), /paths|search/);
 throws(() => parse.normalizeDomain("nope"), /not a valid domain/);
 throws(() => parse.normalizeDomain(""), /Enter the domain/);
+
+assert.equal(
+  parse.domainFromSourceUrl("https://tacoselcaporal.com/menu"),
+  "tacoselcaporal.com",
+);
+assert.equal(
+  parse.domainFromSourceUrl("https://tacoscaporal.ordering.ordercounter.com/"),
+  null,
+);
+assert.equal(parse.isPlatformHost("tacoscaporal.ordering.ordercounter.com"), true);
+assert.equal(parse.parseCustomerDomain("https://tacoselcaporal.com"), "tacoselcaporal.com");
+assert.equal(parse.parseCustomerDomain("www.tacoselcaporal.com"), "tacoselcaporal.com");
+throws(
+  () => parse.parseCustomerDomain("https://tacoscaporal.ordering.ordercounter.com/"),
+  /hosted ordering page/,
+);
 
 assert.equal(parse.wwwHost("tacoselcaporal.com"), "www.tacoselcaporal.com");
 assert.equal(
@@ -193,6 +212,34 @@ async function main() {
   );
   assert.match(domainRoute, /requireProjectOwner/);
   assert.match(domainRoute, /isSetupUnlocked/);
+  assert.match(domainRoute, /vercelSiteHost/);
+assert.match(domainRoute, /suggestedDomain/);
+  assert.match(domainRoute, /domainFromSourceUrl/);
+
+  const domainPanel = fs.readFileSync(
+    src("app/projects/[id]/domain-panel.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(domainPanel, /What domain do you want to use/);
+  assert.match(domainPanel, /Look up DNS to swap/);
+  assert.match(domainPanel, /Swap onto the new site/);
+  assert.match(domainPanel, /Vercel site/);
+  assert.match(domainPanel, /Which address do guests type today/);
+  assert.match(domainPanel, /suggestedDomain/);
+
+  const setupPanel = fs.readFileSync(
+    src("app/projects/[id]/setup-panel.tsx"),
+    "utf8",
+  );
+assert.match(setupPanel, /domain\/launch/);
+assert.match(setupPanel, /Verify DNS in step 3/);
+assert.match(setupPanel, /your Stripe secret key/);
+assert.match(setupPanel, /your GitHub username/);
+assert.doesNotMatch(setupPanel, /Beta customer/);
+
+  const access = fs.readFileSync(src("lib/projects/access.ts"), "utf8");
+  assert.match(access, /isSetupUnlocked/);
+  assert.doesNotMatch(access, /CONNECTION_STATUSES/);
 
   // 9. Public preview serves generated files only — not customer/admin data
   const preview = fs.readFileSync(src("lib/previews/serve.ts"), "utf8");

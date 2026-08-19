@@ -41,6 +41,7 @@ export async function updateSession(request: NextRequest) {
   }
   const isProtected =
     !isPublicPreview &&
+    !path.startsWith("/order") &&
     (path.startsWith("/dashboard") ||
       path.startsWith("/onboarding") ||
       path.startsWith("/team") ||

@@ -1,47 +1,54 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createRestaurantCheckoutSession } from "@/lib/stripe/restaurant";
-import { publicOrigin } from "@/lib/site-url";
+import { createPendingCheckout } from "@/lib/orders/fulfill";
 
-export async function GET(
+function cors(res: NextResponse) {
+  res.headers.set("Access-Control-Allow-Origin", "*");
+  res.headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.headers.set("Access-Control-Allow-Headers", "Content-Type");
+  return res;
+}
+
+export async function OPTIONS() {
+  return cors(new NextResponse(null, { status: 204 }));
+}
+
+export async function GET() {
+  return cors(
+    NextResponse.json(
+      {
+        error:
+          "Checkout is POST-only. The cart sends items and location; amounts in the URL are ignored.",
+      },
+      { status: 405 },
+    ),
+  );
+}
+
+export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const url = new URL(req.url);
-  const cents = Number(url.searchParams.get("cents") || "0");
-  const origin = publicOrigin();
-  const success =
-    url.searchParams.get("success_url") ||
-    `${origin}/projects/${id}/preview?paid=1`;
-  const cancel =
-    url.searchParams.get("cancel_url") ||
-    `${origin}/projects/${id}/preview`;
-
-  const admin = createAdminClient();
-  const { data: project } = await admin
-    .from("projects")
-    .select("id, owner_id, restaurant_name")
-    .eq("id", id)
-    .maybeSingle();
-  if (!project) {
-    return NextResponse.json({ error: "not found" }, { status: 404 });
-  }
-
+  const body = await req.json().catch(() => ({}));
   try {
-    const checkoutUrl = await createRestaurantCheckoutSession({
-      ownerId: project.owner_id,
+    const started = await createPendingCheckout({
       projectId: id,
-      restaurantName: `${project.restaurant_name || "Restaurant"} order`,
-      amountCents: cents,
-      successUrl: success,
-      cancelUrl: cancel,
+      items: Array.isArray(body.items) ? body.items : [],
+      taxMode: body.taxMode,
+      taxRate: body.taxRate,
+      locationId: body.locationId ? String(body.locationId) : undefined,
+      customerName: body.customerName,
+      customerPhone: body.customerPhone,
+      fulfillment: body.fulfillment,
+      notes: body.notes,
     });
-    return NextResponse.redirect(checkoutUrl, { status: 303 });
+    return cors(NextResponse.json({ ok: true, url: started.url, token: started.token }));
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Checkout failed" },
-      { status: 400 },
+    return cors(
+      NextResponse.json(
+        { error: err instanceof Error ? err.message : "Checkout failed" },
+        { status: 400 },
+      ),
     );
   }
 }
