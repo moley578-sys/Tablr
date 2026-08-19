@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:beta-flow": "node scripts/test-beta-flow.js && node scripts/test-domains.js && node scripts/test-previews.js && node scripts/test-orders.js",
+    "test:beta-flow": "node scripts/test-beta-flow.js && node scripts/test-domains.js && node scripts/test-previews.js && node scripts/test-orders.js && node scripts/test-invites.js",
     "test:domains": "node scripts/test-domains.js",
     "test:orders": "node scripts/test-orders.js"
   },

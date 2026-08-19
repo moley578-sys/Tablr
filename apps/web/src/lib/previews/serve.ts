@@ -10,7 +10,9 @@ import {
   hydratePersistentPreviewFile,
   loadPreviewFromStorage,
   persistProjectPreview,
+  previewHtmlBelongsToProject,
   resolvePreviewFile,
+  stampPreviewHtml,
 } from "@/lib/previews/persist";
 
 function errorMessage(error: unknown): string {
@@ -63,34 +65,84 @@ async function loadPreviewGate(projectId: string) {
   const admin = createAdminClient();
   const withStatus = await admin
     .from("projects")
-    .select("id, preview_status")
+    .select("id, preview_status, restaurant_name")
     .eq("id", projectId)
     .maybeSingle();
   if (!withStatus.error && withStatus.data) {
     return {
       id: withStatus.data.id as string,
       previewStatus: (withStatus.data.preview_status as string) || "active",
+      restaurantName: (withStatus.data.restaurant_name as string) || null,
     };
   }
   const basic = await admin
     .from("projects")
-    .select("id")
+    .select("id, restaurant_name")
     .eq("id", projectId)
     .maybeSingle();
   if (!basic.data) return null;
-  return { id: basic.data.id as string, previewStatus: "active" };
+  return {
+    id: basic.data.id as string,
+    previewStatus: "active",
+    restaurantName: (basic.data.restaurant_name as string) || null,
+  };
 }
 
 function withHtmlBase(body: Buffer, projectId: string, rel: string): Buffer {
   if (!contentTypeFor(rel).includes("text/html")) return body;
-  const html = body.toString("utf8");
-  if (/<base\s/i.test(html)) return body;
+  let html = stampPreviewHtml(body.toString("utf8"), projectId);
   const href = `${canonicalPreviewPath(projectId)}/`;
   const tag = `<base href="${href}">`;
-  if (/<head[^>]*>/i.test(html)) {
-    return Buffer.from(html.replace(/<head[^>]*>/i, (open) => `${open}\n    ${tag}`));
+  if (/<base\s/i.test(html)) {
+    html = html.replace(/<base\s[^>]*>/i, tag);
+  } else if (/<head[^>]*>/i.test(html)) {
+    html = html.replace(/<head[^>]*>/i, (open) => `${open}\n    ${tag}`);
+  } else {
+    html = `${tag}\n${html}`;
   }
-  return Buffer.from(`${tag}\n${html}`);
+  return Buffer.from(html);
+}
+
+function mismatchPreviewResponse(projectId: string, restaurantName: string | null) {
+  const name = restaurantName || "this restaurant";
+  const html = `<!doctype html>
+<html lang="en" data-tablr-project="${projectId}">
+<head>
+  <meta charset="utf-8" />
+  <title>Home | ${name.replace(/</g, "")}</title>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, sans-serif; background: #140d0a; color: #f7efe6; margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    main { max-width: 32rem; padding: 2rem; }
+    p { color: #c2a98f; line-height: 1.5; }
+    a { color: #f4ae24; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>${name.replace(/</g, "")}</h1>
+    <p>The stored preview does not match this restaurant, so it is not shown here. Rebuild this project from Tablr admin to publish the correct site.</p>
+    <p><a href="/projects/${projectId}">Back to project</a></p>
+  </main>
+</body>
+</html>`;
+  return new NextResponse(html, {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-tablr-preview": "mismatch",
+    },
+  });
+}
+
+function htmlBodyMatchesProject(
+  body: Buffer,
+  rel: string,
+  projectId: string,
+  restaurantName: string | null,
+): boolean {
+  if (!contentTypeFor(rel).includes("text/html")) return true;
+  return previewHtmlBelongsToProject(body.toString("utf8"), projectId, restaurantName);
 }
 
 function previewFileResponse(body: Buffer, rel: string, projectId: string) {
@@ -179,7 +231,10 @@ async function serveProjectPreviewInner(opts: {
   if (file) {
     try {
       step = "read_local_preview";
-      return previewFileResponse(fs.readFileSync(file), rel, opts.projectId);
+      const body = fs.readFileSync(file);
+      if (htmlBodyMatchesProject(body, rel, opts.projectId, project.restaurantName)) {
+        return previewFileResponse(body, rel, opts.projectId);
+      }
     } catch (error) {
       return previewFailure(step, error);
     }
@@ -189,16 +244,25 @@ async function serveProjectPreviewInner(opts: {
     step = "load_storage_preview";
     const stored = await loadPreviewFromStorage(opts.projectId, rel);
     if (stored) {
-      try {
-        step = "hydrate_local_preview";
-        hydratePersistentPreviewFile(opts.projectId, rel, stored.body);
-      } catch {
-        // Serverless filesystems are often read-only. The bytes still serve.
+      if (htmlBodyMatchesProject(stored.body, rel, opts.projectId, project.restaurantName)) {
+        try {
+          step = "hydrate_local_preview";
+          hydratePersistentPreviewFile(opts.projectId, rel, stored.body);
+        } catch {
+          // Serverless filesystems are often read-only. The bytes still serve.
+        }
+        return previewFileResponse(stored.body, rel, opts.projectId);
       }
-      return previewFileResponse(stored.body, rel, opts.projectId);
+      if (rel === "index.html" || !opts.segments?.length) {
+        return mismatchPreviewResponse(opts.projectId, project.restaurantName);
+      }
     }
   } catch (error) {
     return previewFailure(step, error);
+  }
+
+  if (file && (rel === "index.html" || !opts.segments?.length)) {
+    return mismatchPreviewResponse(opts.projectId, project.restaurantName);
   }
 
   return missingPreviewResponse(opts.projectId);

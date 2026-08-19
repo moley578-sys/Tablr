@@ -191,6 +191,8 @@ async function main() {
   const hosting = fs.readFileSync(src("lib/domains/hosting.ts"), "utf8");
   assert.match(hosting, /TABLR_APEX_A/);
   assert.match(hosting, /TABLR_WWW_CNAME/);
+  assert.match(hosting, /function vercelHosted/);
+  assert.match(hosting, /VERCEL_PROJECT_PRODUCTION_URL/);
   assert.doesNotMatch(hosting, /203\.0\.113\./);
 
   // 13. Provider detection can fail gracefully
@@ -243,7 +245,9 @@ assert.doesNotMatch(setupPanel, /Beta customer/);
 
   // 9. Public preview serves generated files only — not customer/admin data
   const preview = fs.readFileSync(src("lib/previews/serve.ts"), "utf8");
-  assert.match(preview, /select\("id, preview_status"\)/);
+  assert.match(preview, /select\("id, preview_status, restaurant_name"\)/);
+  assert.match(preview, /previewHtmlBelongsToProject/);
+  assert.match(preview, /mismatchPreviewResponse/);
   assert.doesNotMatch(preview, /owner_id|email|github_repository|stripe/);
   const persist = fs.readFileSync(src("lib/previews/persist.ts"), "utf8");
   assert.match(persist, /includes\("\.\."\)/);

@@ -88,7 +88,10 @@ const persistSrc = fs.readFileSync(persistPath, "utf8");
 assert.match(serveSrc, /previewStatus === "archived"/);
 assert.match(serveSrc, /isPlatformAdmin/);
 assert.doesNotMatch(serveSrc, /owner_id|email|github_repository|stripe/);
+assert.match(persistSrc, /previewHtmlBelongsToProject/);
 assert.match(persistSrc, /BLOCKED/);
 assert.match(persistSrc, /includes\("\.\."\)/);
+assert.match(serveSrc, /restaurant_name/);
+assert.match(serveSrc, /mismatchPreviewResponse/);
 
 console.log("beta flow static checks: ok");

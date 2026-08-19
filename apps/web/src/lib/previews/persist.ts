@@ -55,6 +55,61 @@ export function allowedPreviewRel(rel: string): string | null {
   return cleaned;
 }
 
+const PREVIEW_STOPWORDS = new Set([
+  "the",
+  "a",
+  "an",
+  "and",
+  "of",
+  "for",
+  "company",
+  "co",
+  "llc",
+  "inc",
+  "restaurant",
+  "cafe",
+  "bar",
+  "grill",
+  "kitchen",
+  "group",
+  "home",
+]);
+
+export function restaurantPreviewTokens(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((token) => token.length >= 4 && !PREVIEW_STOPWORDS.has(token));
+}
+
+export function stampPreviewHtml(html: string, projectId: string): string {
+  if (!projectId) return html;
+  const stamped = `data-tablr-project="${projectId}"`;
+  if (/data-tablr-project\s*=/i.test(html)) {
+    return html.replace(/data-tablr-project\s*=\s*["'][^"']*["']/i, stamped);
+  }
+  if (/<html\b/i.test(html)) {
+    return html.replace(/<html\b([^>]*)>/i, `<html$1 ${stamped}>`);
+  }
+  return html;
+}
+
+/** Refuse to show another restaurant's generated HTML under this project URL. */
+export function previewHtmlBelongsToProject(
+  html: string,
+  projectId: string,
+  restaurantName?: string | null,
+): boolean {
+  const stamped = html.match(/data-tablr-project\s*=\s*["']([^"']+)["']/i);
+  if (stamped) return stamped[1].toLowerCase() === projectId.toLowerCase();
+  if (!restaurantName) return true;
+  const tokens = restaurantPreviewTokens(restaurantName);
+  if (!tokens.length) return true;
+  const hay = html.toLowerCase();
+  return tokens.some((token) => hay.includes(token));
+}
+
 function allowCopyPath(srcPath: string): boolean {
   const base = path.basename(srcPath).toLowerCase();
   if (BLOCKED.has(base) || base.startsWith(".env")) return false;
@@ -101,6 +156,12 @@ export function persistProjectPreview(projectId: string, jobId: string): boolean
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true });
   fs.cpSync(src, dest, { recursive: true, filter: allowCopyPath });
+  for (const rel of walkFiles(dest)) {
+    if (!rel.toLowerCase().endsWith(".html")) continue;
+    const full = path.join(dest, ...rel.split("/"));
+    const html = fs.readFileSync(full, "utf8");
+    fs.writeFileSync(full, stampPreviewHtml(html, projectId));
+  }
   return true;
 }
 

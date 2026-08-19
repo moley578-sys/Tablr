@@ -168,6 +168,10 @@ assert.equal(allowedPreviewRel("build.log"), null);
 assert.equal(allowedPreviewRel("brand_colors.json"), null);
 assert.match(persistSrc, /includes\("\.\."\)/);
 assert.match(persistSrc, /BLOCKED/);
+assert.match(persistSrc, /data-tablr-project/);
+assert.match(persistSrc, /previewHtmlBelongsToProject/);
+assert.match(persistSrc, /stampPreviewHtml/);
+assert.match(workspaceSrc, /Open full preview/);
 
 const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), "tablr-preview-persist-"));
 const jobDist = path.join(persistDir, "job-dist");

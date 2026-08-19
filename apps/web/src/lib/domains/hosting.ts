@@ -17,6 +17,18 @@ function splitList(raw: string | undefined) {
     .filter(Boolean);
 }
 
+/** True when this Tablr app is the Vercel deployment customers should point DNS at. */
+function vercelHosted(): boolean {
+  const mode = (process.env.TABLR_HOSTING || "").trim().toLowerCase();
+  if (mode === "vercel") return true;
+  if (mode) return false;
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+      process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL,
+  );
+}
+
 export function hostingTargets(): HostingTargets | null {
   const apexA = splitList(process.env.TABLR_APEX_A);
   const wwwCname = (process.env.TABLR_WWW_CNAME || "").trim().replace(/\.$/, "");
@@ -27,11 +39,9 @@ export function hostingTargets(): HostingTargets | null {
     return { apexA, wwwCname, canonical, source: "env" };
   }
 
-  if ((process.env.TABLR_HOSTING || "").trim().toLowerCase() === "vercel") {
+  if (vercelHosted()) {
     return {
-      apexA: splitList(process.env.TABLR_APEX_A).length
-        ? apexA
-        : ["76.76.21.21"],
+      apexA: apexA.length ? apexA : ["76.76.21.21"],
       wwwCname: wwwCname || "cname.vercel-dns.com",
       canonical,
       source: "vercel",
