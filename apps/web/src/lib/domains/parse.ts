@@ -22,6 +22,23 @@ const PLATFORM_SUFFIXES = [
   "github.io",
   "netlify.app",
   "vercel.app",
+  "allmenus.com",
+  "hubbiz.com",
+  "hub.biz",
+  "menupix.com",
+  "restaurantji.com",
+  "menupages.com",
+  "menuism.com",
+  "zmenu.com",
+  "menucollectors.com",
+  "yellowpages.com",
+  "superpages.com",
+  "manta.com",
+  "yelp.com",
+  "tripadvisor.com",
+  "grubhub.com",
+  "doordash.com",
+  "ubereats.com",
 ];
 
 export class DomainParseError extends Error {
@@ -125,7 +142,7 @@ export function parseCustomerDomain(input: string): string {
   const host = extractHost(trimmed);
   if (host && isPlatformHost(host)) {
     throw new DomainParseError(
-      "That's a hosted ordering page, not the restaurant's domain. Enter the address guests type in the browser, like yourrestaurant.com.",
+      "That's a listing or ordering page, not the restaurant's domain. Enter the address guests type, like yourrestaurant.com.",
     );
   }
   if (host) return normalizeDomain(host);

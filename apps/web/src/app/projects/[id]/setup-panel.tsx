@@ -166,6 +166,11 @@ export default function SetupPanel({
             </p>
           ) : null}
           <form onSubmit={saveStripe} className="mt-4 space-y-3">
+            <p className="text-sm text-muted">
+              Paste <code>sk_test_…</code> to run checkout without charging a
+              card (Stripe test card 4242…). Live charges need{" "}
+              <code>sk_live_…</code>.
+            </p>
             <label className="block text-sm" htmlFor="stripe-key">
               Your Stripe secret key
             </label>
@@ -176,7 +181,7 @@ export default function SetupPanel({
               spellCheck={false}
               value={stripeKey}
               onChange={(e) => setStripeKey(e.target.value)}
-              placeholder="sk_live_… or sk_test_…"
+              placeholder="sk_test_… for test orders, or sk_live_…"
               className="w-full rounded-xl border border-line bg-panel px-3 py-2 outline-none focus:border-accent"
               required
             />

@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jobDir, runnerScript } from "@/lib/engine/jobs";
 import { PROJECT_STATUS } from "@/lib/projects/status";
+import { restaurantCheckoutUrl } from "@/lib/stripe/restaurant";
 
 const ACTIVE_JOB_STATUSES = [
   "queued",
@@ -80,10 +81,18 @@ export async function startProjectBuild(opts: {
     ),
   );
 
+  const env = { ...process.env };
+  delete env.STRIPE_PAYMENT_LINK;
+  delete env.BUSINESS_NAME;
+  delete env.USP;
+  delete env.CONTACT_EMAIL;
+  delete env.FORMSPREE_HASH;
+  env.TABLR_CHECKOUT_URL = restaurantCheckoutUrl(opts.projectId);
+
   const child = spawn(
     process.execPath,
     [runnerScript(), dir, project.source_url],
-    { detached: true, stdio: "ignore", env: process.env },
+    { detached: true, stdio: "ignore", env },
   );
   child.unref();
 

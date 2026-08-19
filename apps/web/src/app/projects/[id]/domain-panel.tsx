@@ -26,6 +26,16 @@ type DomainState = {
   lastVerificationError: string | null;
   nameservers: string[];
   suggestedDomain: string | null;
+  recommendedDomain: string | null;
+  needsRegistration: boolean;
+  registrar: {
+    id: string;
+    label: string;
+    registerUrl: string;
+    why?: string;
+    alternate?: { id: string; label: string; registerUrl: string };
+  } | null;
+  recommendationRationale: string | null;
   sourceUrl: string | null;
   restaurantName: string | null;
   vercelSiteHost: string | null;
@@ -241,6 +251,54 @@ export default function DomainPanel({
             </span>
           ) : null}
         </p>
+      ) : null}
+
+      {state?.needsRegistration && state.recommendedDomain ? (
+        <div className="mt-4 rounded-xl border border-accent/40 bg-panel px-4 py-3">
+          <p className="text-sm text-muted">Recommended domain</p>
+          <p className="mt-1 font-medium">{state.recommendedDomain}</p>
+          {state.recommendationRationale ? (
+            <p className="mt-1 text-sm text-muted">{state.recommendationRationale}</p>
+          ) : null}
+          {state.registrar ? (
+            <p className="mt-2 text-sm text-muted">
+              Register at{" "}
+              <a
+                href={state.registrar.registerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-accent underline"
+              >
+                {state.registrar.label}
+              </a>
+              {state.registrar.alternate ? (
+                <>
+                  {" "}
+                  or{" "}
+                  <a
+                    href={state.registrar.alternate.registerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-accent underline"
+                  >
+                    {state.registrar.alternate.label}
+                  </a>
+                </>
+              ) : null}
+              , then enter it below to point DNS at Tablr.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setEditingDomain(true);
+              setDomain(state.recommendedDomain || "");
+            }}
+            className="mt-2 text-sm text-accent underline"
+          >
+            Use {state.recommendedDomain}
+          </button>
+        </div>
       ) : null}
 
       {knownDomain && !editingDomain ? (

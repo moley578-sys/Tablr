@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireProjectOwner } from "@/lib/projects/access";
 import { isSetupUnlocked } from "@/lib/projects/status";
 import { domainFromSourceUrl } from "@/lib/domains/parse";
+import { domainRecommendation } from "@/lib/domains/recommend";
 import {
   getCurrentDomain,
   isDomainParseError,
@@ -21,9 +22,17 @@ export async function GET(
   }
   const row = await getCurrentDomain(id);
   const suggestedDomain = domainFromSourceUrl(ctx.project.source_url);
+  const recommendation = domainRecommendation({
+    sourceUrl: ctx.project.source_url,
+    restaurantName: ctx.project.restaurant_name,
+  });
   return NextResponse.json({
     ...toPublic(row),
     suggestedDomain,
+    recommendedDomain: recommendation.recommendedDomain,
+    needsRegistration: recommendation.needsRegistration,
+    registrar: recommendation.registrar,
+    recommendationRationale: recommendation.rationale,
     sourceUrl: ctx.project.source_url,
     restaurantName: ctx.project.restaurant_name,
     vercelSiteHost: vercelSiteHost(),
@@ -48,6 +57,10 @@ export async function POST(
   }
 
   const body = await req.json().catch(() => ({}));
+  const recommendation = domainRecommendation({
+    sourceUrl: ctx.project.source_url,
+    restaurantName: ctx.project.restaurant_name,
+  });
   const input =
     String(body.domain || "").trim() ||
     domainFromSourceUrl(ctx.project.source_url) ||
@@ -63,6 +76,10 @@ export async function POST(
       ok: true,
       ...saved,
       suggestedDomain: domainFromSourceUrl(ctx.project.source_url),
+      recommendedDomain: recommendation.recommendedDomain,
+      needsRegistration: recommendation.needsRegistration,
+      registrar: recommendation.registrar,
+      recommendationRationale: recommendation.rationale,
       sourceUrl: ctx.project.source_url,
       restaurantName: ctx.project.restaurant_name,
       vercelSiteHost: vercelSiteHost(),

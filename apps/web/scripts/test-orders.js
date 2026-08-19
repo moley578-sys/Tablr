@@ -237,8 +237,15 @@ assert.match(generate, /venueLocationRecords/);
 assert.match(generate, /id: sourceId, source_id: sourceId/);
 assert.match(generate, /locations\.json/);
 assert.match(generate, /checkoutModeFor/);
+assert.match(generate, /TABLR_CHECKOUT_URL/);
+assert.match(generate, /isRestaurantCheckoutUrl/);
 assert.match(generate, /return 'unavailable'/);
 assert.match(generate, /return 'stripe'/);
+
+const startBuild = fs.readFileSync(src("lib/engine/start-build.ts"), "utf8");
+assert.match(startBuild, /TABLR_CHECKOUT_URL/);
+assert.match(startBuild, /delete env.STRIPE_PAYMENT_LINK/);
+assert.match(startBuild, /delete env.BUSINESS_NAME/);
 
 const surface = fs.readFileSync(src("lib/orders/surface.ts"), "utf8");
 assert.match(surface, /patchStoredPreview/);
@@ -280,6 +287,7 @@ assert.match(restaurant, /POST cart lines/);
 assert.doesNotMatch(restaurant, /line_items\[0\]\[price_data\]\[unit_amount\]/);
 assert.match(restaurant, /ensureRestaurantWebhook/);
 assert.match(restaurant, /publishRestaurantOrdering/);
+assert.match(restaurant, /sk_test_/);
 
 const migration = fs.readFileSync(
   path.join(webRoot, "..", "..", "supabase", "migrations", "20260818000100_orders_locations_payments.sql"),

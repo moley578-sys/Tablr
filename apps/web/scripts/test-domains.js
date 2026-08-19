@@ -72,14 +72,29 @@ assert.equal(parse.parseCustomerDomain("https://tacoselcaporal.com"), "tacoselca
 assert.equal(parse.parseCustomerDomain("www.tacoselcaporal.com"), "tacoselcaporal.com");
 throws(
   () => parse.parseCustomerDomain("https://tacoscaporal.ordering.ordercounter.com/"),
-  /hosted ordering page/,
+  /listing or ordering page/,
 );
+assert.equal(parse.domainFromSourceUrl("https://www.allmenus.com/mi/wyoming/665141-agons-restaurant/menu/"), null);
+assert.equal(parse.isPlatformHost("allmenus.com"), true);
+assert.equal(parse.isPlatformHost("hubbiz.com"), true);
 
 assert.equal(parse.wwwHost("tacoselcaporal.com"), "www.tacoselcaporal.com");
 assert.equal(
   parse.txtHost("tacoselcaporal.com"),
   "_tablr-verification.tacoselcaporal.com",
 );
+
+function recommendLaunchDomain(name) {
+  const fused = String(name || "")
+    .toLowerCase()
+    .replace(/[''`]/g, "")
+    .replace(/[^a-z0-9]+/g, "")
+    .slice(0, 32);
+  return fused.length >= 4 ? `${fused}.com` : null;
+}
+
+assert.equal(recommendLaunchDomain("Agon's Restaurant"), "agonsrestaurant.com");
+assert.equal(parse.isPlatformHost("allmenus.com"), true);
 
 const verifySrc = fs.readFileSync(src("lib/domains/verify.ts"), "utf8");
 assert.match(verifySrc, /txtFound/);
@@ -217,6 +232,14 @@ async function main() {
   assert.match(domainRoute, /vercelSiteHost/);
 assert.match(domainRoute, /suggestedDomain/);
   assert.match(domainRoute, /domainFromSourceUrl/);
+  assert.match(domainRoute, /domainRecommendation/);
+  assert.match(domainRoute, /recommendedDomain/);
+
+  const recommendSrc = fs.readFileSync(src("lib/domains/recommend.ts"), "utf8");
+  assert.match(recommendSrc, /allmenus\.com/);
+  assert.match(recommendSrc, /Cloudflare Registrar/);
+  assert.match(recommendSrc, /recommendLaunchDomain/);
+  assert.doesNotMatch(recommendSrc, /localhost:8000/);
 
   const domainPanel = fs.readFileSync(
     src("app/projects/[id]/domain-panel.tsx"),
@@ -228,6 +251,8 @@ assert.match(domainRoute, /suggestedDomain/);
   assert.match(domainPanel, /Vercel site/);
   assert.match(domainPanel, /Which address do guests type today/);
   assert.match(domainPanel, /suggestedDomain/);
+  assert.match(domainPanel, /Recommended domain/);
+  assert.match(domainPanel, /registerUrl/);
 
   const setupPanel = fs.readFileSync(
     src("app/projects/[id]/setup-panel.tsx"),

@@ -92,10 +92,14 @@ export async function saveRestaurantStripeKey(opts: {
   const secret = opts.secretKey.trim();
   if (!looksLikeSecretKey(secret)) {
     throw new Error(
-      "That is not a Stripe secret key. Paste the sk_live_ or sk_test_ key from Stripe Developers → API keys.",
+      "That is not a Stripe secret key. Paste the sk_test_ or sk_live_ key from Stripe Developers → API keys. Use sk_test_ to place orders without charging a real card.",
     );
   }
-  if (PLATFORM_KEY && secret === PLATFORM_KEY) {
+  if (
+    PLATFORM_KEY &&
+    secret === PLATFORM_KEY &&
+    !secret.startsWith("sk_test_")
+  ) {
     throw new Error("Use the restaurant's Stripe secret key, not Tablr's.");
   }
 
