@@ -1,8 +1,11 @@
 [phases.setup]
-nixPkgs = ["python311", "nodejs_20"]
+nixPkgs = ["python311", "python311Packages.pip", "nodejs_20"]
 
 [phases.install]
-cmds = ["npm ci --production"]
+cmds = [
+  "ln -sf $(which python3.11 || which python3 || which python) /usr/local/bin/python3 2>/dev/null || true",
+  "npm ci --production"
+]
 
 [start]
 cmd = "node server.js"
