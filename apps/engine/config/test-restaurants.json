@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "description": "Tablr Phase 1 test matrix — Grand Rapids area restaurants for extraction and site generation validation.",
+    "verify": [
+      "niche_detected_as_food",
+      "business_name_extracted",
+      "dist_index_html",
+      "dist_menu_html",
+      "dist_about_html",
+      "dist_contact_html",
+      "mobile_viewport_meta"
+    ]
+  },
+  "restaurants": [
+    {
+      "id": "donkey-taqueria",
+      "name": "Donkey Taqueria",
+      "type": "Mexican",
+      "reason": "Mexican, branding-heavy, modern menu",
+      "url": "https://donkeytaqueria.com"
+    },
+    {
+      "id": "taqueria-san-jose",
+      "name": "Taqueria San Jose",
+      "type": "Mexican",
+      "reason": "Traditional Mexican, simpler site",
+      "url": "https://taqueria-san-jose.syncgr.com/"
+    },
+    {
+      "id": "madcap-coffee",
+      "name": "Madcap Coffee Company",
+      "type": "Coffee Shop",
+      "reason": "Premium coffee brand",
+      "url": "https://madcapcoffee.com"
+    },
+    {
+      "id": "stovetop-coffee",
+      "name": "Stovetop Coffee Roasters",
+      "type": "Coffee Shop",
+      "reason": "Independent coffee shop",
+      "url": "https://stovetoproasters.com"
+    },
+    {
+      "id": "mitten-brewing",
+      "name": "The Mitten Brewing Company",
+      "type": "Pizza + Brewery",
+      "reason": "Pizza + brewery, larger content",
+      "url": "https://mittenbrewing.com"
+    },
+    {
+      "id": "two-scotts-bbq",
+      "name": "Two Scotts Barbecue",
+      "type": "BBQ",
+      "reason": "BBQ with straightforward structure",
+      "url": "https://twoscottsbbq.com"
+    },
+    {
+      "id": "terra-gr",
+      "name": "Terra GR",
+      "type": "Farm-to-table",
+      "reason": "Farm-to-table, modern branding",
+      "url": "https://terragr.com"
+    },
+    {
+      "id": "nantucket-baking",
+      "name": "Nantucket Baking Company - Lyon St",
+      "type": "Bakery",
+      "reason": "Bakery with products and events",
+      "url": "https://nantucketbaking.com"
+    },
+    {
+      "id": "lantern-coffee",
+      "name": "Lantern Coffee Bar and Lounge",
+      "type": "Coffee Shop",
+      "reason": "Coffee shop with multiple offerings",
+      "url": "https://lanterncoffee.com"
+    },
+    {
+      "id": "tacos-el-caporal",
+      "name": "Tacos El Caporal",
+      "type": "Mexican",
+      "reason": "OrderCounter/Weebly — tests non-Shopify extraction",
+      "url": "https://tacocaporal.ordering.ordercounter.com/Menu"
+    },
+    {
+      "id": "five-knives-cafe",
+      "name": "5 Knives Cafe",
+      "type": "Café",
+      "reason": "Casual café with catering and ordering",
+      "url": "https://5knivesgr.com"
+    }
+  ]
+}

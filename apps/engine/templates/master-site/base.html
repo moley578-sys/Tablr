@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{PAGE_TITLE}} | {{BUSINESS_NAME}}</title>
+    <meta name="description" content="{{PAGE_DESCRIPTION}}">
+    <meta name="theme-color" content="{{ACCENT_COLOR}}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="{{FONT_URL}}" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        :root {
+{{DESIGN_TOKENS}}
+        }
+    </style>
+</head>
+<body class="page-{{PAGE_ID}} layout-{{LAYOUT_ID}} layout-{{LAYOUT_ID}}--{{LAYOUT_VARIANT}} theme-{{THEME_TONE}} density-{{DENSITY}} type-{{TYPE_PERSONA}} nav-{{NAV_STYLE}} fx-{{INTERACTION_STYLE}}" data-business="{{BUSINESS_NAME}}" data-nav-style="{{NAV_STYLE}}" data-interaction="{{INTERACTION_STYLE}}" data-checkout-url="{{STRIPE_CHECKOUT_URL}}" data-checkout-mode="{{CHECKOUT_MODE}}" data-locations="{{LOCATIONS_JSON}}" data-tax-mode="{{TAX_MODE}}" data-tax-rate="{{TAX_RATE}}" data-composition="{{COMPOSITION_RECIPE}}" data-type-persona="{{TYPE_PERSONA}}">
+
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    {{NAV}}
+
+    <main id="main-content" tabindex="-1">
+        {{CONTENT}}
+    </main>
+
+    {{FOOTER}}
+
+    <div id="menu-modal" class="menu-modal" hidden aria-hidden="true">
+        <div class="menu-modal-panel" role="dialog" aria-modal="true" aria-labelledby="menu-modal-title" aria-describedby="menu-modal-desc" tabindex="-1">
+            <button type="button" class="menu-modal-close" data-action="close-modal" aria-label="Close">&times;</button>
+            <div class="menu-modal-media">
+                <img data-modal-image src="" alt="" hidden>
+            </div>
+            <div class="menu-modal-body">
+                <span class="eyebrow" data-modal-category></span>
+                <h2 id="menu-modal-title" data-modal-name></h2>
+                <p class="menu-modal-price" data-modal-price></p>
+                <p id="menu-modal-desc" class="menu-modal-desc" data-modal-desc></p>
+                <div class="menu-modal-modifiers" data-modal-modifiers hidden></div>
+                <p class="modifier-status" data-modal-status role="status" aria-live="polite" hidden></p>
+                <button type="button" class="btn btn-primary menu-modal-add" data-action="modal-add">Add to Cart</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="cart-drawer" class="cart-drawer" hidden aria-hidden="true">
+        <div class="cart-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title" tabindex="-1">
+            <div class="cart-drawer-head">
+                <h2 id="cart-drawer-title">Your Order</h2>
+                <button type="button" class="cart-drawer-close" data-action="close-cart" aria-label="Close cart">&times;</button>
+            </div>
+            <p id="cart-empty" class="cart-empty" role="status">Your cart is empty — browse the menu to add items.</p>
+            <div id="cart-items" class="cart-items" aria-live="polite" aria-relevant="additions removals"></div>
+            <div id="cart-footer" class="cart-footer" hidden>
+                <div class="cart-total-row cart-subtotal-row" data-cart-subtotal-row>
+                    <span>Subtotal</span>
+                    <strong data-cart-subtotal>$0.00</strong>
+                </div>
+                <div class="cart-total-row cart-tax-row" data-cart-tax-row hidden>
+                    <span data-cart-tax-label>Sales tax</span>
+                    <strong data-cart-tax>$0.00</strong>
+                </div>
+                <div class="cart-total-row cart-grand-row" data-cart-total-row hidden>
+                    <span data-cart-total-label>Total</span>
+                    <strong data-cart-total>$0.00</strong>
+                </div>
+                <p class="cart-tax-note" data-cart-tax-note>{{TAX_NOTE}}</p>
+                <div class="cart-location" data-cart-location hidden>
+                  <label for="cart-location-select">Pickup location</label>
+                  <select id="cart-location-select" data-cart-location-select></select>
+                </div>
+                <div class="cart-guest" data-cart-guest hidden>
+                  <label>
+                    Name
+                    <input type="text" data-cart-name autocomplete="name" />
+                  </label>
+                  <label>
+                    Phone
+                    <input type="tel" data-cart-phone autocomplete="tel" />
+                  </label>
+                </div>
+                <p class="cart-checkout-error" data-cart-error hidden></p>
+                <p class="cart-unavailable" data-cart-unavailable hidden>Online ordering is not set up yet.</p>
+                <a href="{{STRIPE_CHECKOUT_URL}}" class="btn btn-primary cart-checkout">{{CHECKOUT_LABEL}}</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="cart.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,603 @@
+<!doctype html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en-us" lang="en-us" xmlns:og="http://opengraphprotocol.org/schema/" xmlns:fb="http://www.facebook.com/2008/fbml">
+<head>
+  <script>
+//<![CDATA[
+// Front-end failure beacon. Reports two things to /hz-jserr (haproxy answers
+// 204 and logs the query string; no app code involved):
+//   1. our-domain resources that fail to load (maps, thumbs, js, css)
+//   2. uncaught JS errors from our own scripts
+// Max 3 reports per page. Third-party/cross-origin noise is filtered out.
+(function () {
+  var sent = 0;
+  var rid = '';
+  try {
+    var navEntries = performance && performance.getEntriesByType && performance.getEntriesByType('navigation');
+    var navEntry = navEntries && navEntries[0];
+    var serverTiming = navEntry && navEntry.serverTiming;
+    if (serverTiming) {
+      for (var i = 0; i < serverTiming.length; i++) {
+        if (serverTiming[i].name === 'rid') {
+          rid = serverTiming[i].description || '';
+          break;
+        }
+      }
+    }
+  } catch (e) {
+    rid = '';
+  }
+  function beacon(params) {
+    if (sent >= 3) return;
+    sent++;
+    var q = '/hz-jserr?' + params + '&p=' + encodeURIComponent(location.pathname.slice(0, 200));
+    if (rid) { q += '&r=' + encodeURIComponent(rid.slice(0, 50)); }
+    if (!(navigator.sendBeacon && navigator.sendBeacon(q))) { new Image().src = q; }
+  }
+  window.addEventListener('error', function (e) {
+    var t = e.target || {};
+    var url = t.src || t.href;
+    if (url) {
+      // resource load failure — only report our own hosts
+      if (!/\/\/([a-z0-9-]+\.)*(hub\.biz|hubbiz\.com|hubbiz\.net)\//i.test(url)) return;
+      beacon('k=res&t=' + (t.tagName || '').toLowerCase() + '&u=' + encodeURIComponent(url.slice(0, 300)));
+    } else if (e.message && e.message !== 'Script error.') {
+      // uncaught JS error with detail (cross-origin scripts only say "Script error.")
+      beacon('k=js&m=' + encodeURIComponent(String(e.message).slice(0, 200)) +
+             '&s=' + encodeURIComponent(String(e.filename || '').slice(0, 200)) + ':' + (e.lineno || 0));
+    }
+  }, true);
+})();
+//]]>
+</script>
+    <link rel="preload" href="https://use.typekit.net/pwy7yuk.js" as="script">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <script>
+      (function(d) {
+        var config = {
+              kitId: 'pwy7yuk',
+              scriptTimeout: 3000
+            },
+            h=d.documentElement,t=setTimeout(function(){h.className=h.className.replace(/\bwf-loading\b/g,"")+" wf-inactive";},config.scriptTimeout),tk=d.createElement("script"),f=false,s=d.getElementsByTagName("script")[0],a;h.className+=" wf-loading";tk.src='//use.typekit.net/'+config.kitId+'.js';tk.async=true;tk.onload=tk.onreadystatechange=function(){a=this.readyState;if(f||a&&a!="complete"&&a!="loaded")return;f=true;clearTimeout(t);try{Typekit.load(config)}catch(e){}};s.parentNode.insertBefore(tk,s)
+      })(document);
+    </script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+    }
+    html, body, div, span, applet, object, iframe, h1, h2, h3, h4, h5, h6, p, blockquote, pre, a, abbr, acronym, address, big, cite, code, del, dfn, em, font, img, ins, kbd, q, s, samp, small, strike, strong, sub, sup, tt, var, dl, dt, dd, ol, ul, li, fieldset, form, label, legend, table, caption, tbody, tfoot, thead, tr, th, td {
+      border: 0;
+      outline: 0;
+      font-weight: inherit;
+      font-style: inherit;
+      font-size: 100%;
+      font-family: inherit;
+      vertical-align: baseline;
+    }
+    body {
+      font-family: Roboto, sans-serif, Arial, Helvetica;
+      font-size:0.78em;
+    }
+    .wf-loading body {
+      font-family: Helvetica, Arial, sans-serif !important;
+    }
+  </style>
+  <link rel="stylesheet" href="https://hubbiz.net/assets/application-97685a9aac1bff2d1219e9f3ac55fb35e528be53728bf4c8f15c584ebdb17456.css" />    <meta http-equiv="content-type" content="text/html; charset=utf-8"/>
+  <meta http-equiv="content-language" content="en-us" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=1, shrink-to-fit=no">
+  
+<script type="text/javascript">
+  var PreHbz=PreHbz||{toRunStack:[],ran:!1,onStart:function(t){this.ran?t():this.toRunStack.push(t)}};
+  var Hubbiz = Hubbiz || {};
+  window._sf_startpt=(new Date()).getTime();
+  window.__errorsEvents = window.__errorsEvents || [];
+  window.__errorSent = false;
+  window.__errG = window.__errG || [];
+  window.addEventListener("error", (e) => {
+    const m = 'BE: ' + e.message + ' ' + e.filename + ':' + e.lineno + ':' + e.colno + "\n" + e.stack;
+    __errorsEvents.push(m); __errG.push(m);
+  });
+  window.site_domain = 'hub.biz';
+  window.__qrH = 'hub.biz';
+  window.__HubbizProtocol = 'https://';
+  window.__runOptions = {
+    traceId: '5b1aef56848f0905074ee8f53efa5315',
+    spanId: '37f5eacc30792fc9',
+    sampled: true,
+    name: 'FrontendProduction',
+    version: '145e325cb'
+  };
+  window.__apmLabels = [['mobile', ''], ['be', 'be_organic_uri']];
+  window.__rumTName = 'menus#show';
+  window.__HubbizAppEnv = 'production';
+  window._hbzEvents = window._hbzEvents || [];
+  window._currentBizId = 32958710;
+  window.google_map = 'AIzaSyAJ7E_Dk5us1l2SD4a0B1Mhj10SsxJzTQg';
+</script>  <title>Online Menu for Shellies Kitchen - 1140 Burton St SW Wyoming MI</title>
+  <meta name="description" content="Menu Preview: White Bread, Breakfast Sandwich with Meat, Wheat Bread, Eggs and Toast, Shelley&#39;s Junior Omelette, Shelley&#39;s Omelette, Shelley&#39;s Omelette with..." />
+  
+  <meta name="format-detection" content="telephone=no"/>
+  
+  <meta name="csrf-param" content="authenticity_token" />
+<meta name="csrf-token" content="iZJan0-VhC3QPNEBKlw81O_bYNOhZFNCx2pDT6eQ49kROKJV7JOXqw5fHX-jgcn31TC8XjWw4n5fz4UtpaUJhg" />  <link rel="canonical" href="https://shelleys-kitchen.hub.biz/app/online-menu">
+  <link rel="shortcut icon" href="https://hubbiz.net/images/favicon.ico" />
+  <meta name="theme-color" content="#dfedb7">
+  <meta http-equiv='content-language' content="en-us">
+  <script>window.google_analytics_uacct = "UA-18725618-1";</script>
+<script src="https://hubbiz.net/assets/libs-0d723d3da57d1b1784fa1da02bde441f4075df9d55bff43054722abdd39be4e1.js" defer="defer"></script><script src="https://hubbiz.net/assets/libs_1-09b7874bd20036ee727971d60cd797b60c3dbc23f1b4b7a36c1e04aadd05c83f.js" defer="defer"></script><script src="https://hubbiz.net/assets/libs_2-680b3096df9edd12ab871378d8cb27397102886961ac0ab070ab06864a0ff73f.js" defer="defer"></script><script src="https://hubbiz.net/assets/application-18e8540aa6f8c7acb9af0f6ae4fb96a4d84b9bb1fe499f33e6ff9675de6fdb35.js" defer="defer"></script><script src="https://hubbiz.net/assets/qr_code-fa565a6d9b03928952d3d16e2c6514d039d14938fd6f3942b13768eca9e3eb17.js" defer="defer"></script><script src="https://hubbiz.net/assets/packery.pkgd.min-c04747e4f2c95a5ef755ef0444108b2f3f941a6ffa6b6481e96f849f339c5e35.js" defer="defer"></script>  <script src="https://hubbiz.net/assets/search_box-598c590128f23f6d0f2621d12e26329e7529f3666c1283c4c6cd87a1926b1522.js" defer="defer"></script>    <link rel="stylesheet" href="https://hubbiz.net/assets/public_business-6d49caa1e580c0408ff9598d10ae38db538b1557ae8aada7c8be29036a8ebabc.css" media="all" />
+<link rel="stylesheet" href="https://hubbiz.net/assets/add_business-029f37e6ac95a16065706ea509d453f817ca5a709560271e16d8d7dd7e904c98.css" media="all" />
+  <script src="https://hubbiz.net/assets/jquery.jcarousel-2f3014ce0a0f3a4605396facd2be657bc04adf419f23372191bcd2421f5d63be.js" defer="defer"></script>
+<script src="https://hubbiz.net/assets/jquery.textareaCounter.plugin-2a7229fd3b3a976f7a7ff1212f8672731cead455635884ba44f992e29a0f62e1.js" defer="defer"></script>
+<script src="https://hubbiz.net/assets/public_business-97758a9014aee854e0ffddee888cd3cb02443e360859ee5de602dc9bd6e4db31.js" defer="defer"></script>
+  <script src="https://hubbiz.net/assets/load_business_extras-2e069935702128a11ee39bcaa4197bca51a760e3ebdb53180531d6a1a79c67bb.js" defer="defer"></script>
+</head>
+<body>
+<header id="h-biz">
+  <nav class="h-container">
+    <div class="h-left">
+      <a href="https://hub.biz"><img alt="Shellies Kitchen in Wyoming 49509" class="logo" src="https://hubbiz.net/images/logo.png" /></a>
+      
+        <a href="https://hub.biz/Wyoming-MI/Restaurants-Food-Dining">Restaurants/Food &amp; Dining</a>
+    </div>
+    <div class="h-search">
+      <form action="https://hub.biz/Wyoming-MI/search" method="get" rel="nofollow">
+        <input name="q" type="text" placeholder="Search near Wyoming..."><button type="submit"></button>
+        <input type="hidden" name="qf" value="h-biz-32958710-1787123898" id="qf">
+      </form>
+    </div>
+    <div class="h-right">
+      <a href="https://hub.biz/business_registration/pick_domain?s=biz-header-new" rel="nofollow" class="h-add-biz">Add Business</a>
+      <a class="open-signup h-signin" rel="nofollow" href="https://hub.biz/users/sign_up?from=menus_show">Sign Up</a>
+      <a class="open-signup h-signin" rel="nofollow" href="https://hub.biz/users/sign_in?from=menus_show">Sign In</a>
+    </div>
+  </nav>
+</header><div id="body">
+
+<script>var this_page = 'business_app_page';</script>
+<div id="add-list-notice"></div>
+<div id="app_profile_canvas" class="two-column inner-body">
+  <div id="app_canvas_business_info" class="sidebar">
+    <div>
+  <div class="item">
+    <div itemscope itemtype="https://schema.org/Restaurant">
+      <div id="business_main_info">
+        <div class="company-logo">
+          <a href="https://shelleys-kitchen.hub.biz"><img class="photo" width="48" height="48" alt="Restaurants/Food &amp; Dining in Wyoming, MI 49509" itemprop="image" src="https://hubbiz.net/images/business_logo.png" /></a>
+        </div>
+        <div class="header_biz_info">
+            <h3 class="biz-category"><a href="#" class="cat_name" style="display:none;"></a></h3>
+          <div class="fn org">
+            <h2 class="company" itemprop="name"><a href="https://shelleys-kitchen.hub.biz">Shellies Kitchen</a></h2>
+                      </div>
+          <div class="clear"></div>
+          <div class="wrap-profile-desc">
+            <div class="adr" itemprop="address" itemscope itemtype="https://schema.org/PostalAddress">
+                <p class="street-address" itemprop="streetAddress">1140 Burton St SW</p>
+              <p>
+                  <span class="locality" itemprop="addressLocality">Wyoming</span>,
+                  <span class="region" itemprop="addressRegion">MI</span>
+                  <span class="region" itemprop="postalCode">49509</span>
+              </p>
+                <div class="tel" x-ms-format-detection="none">
+                  <p itemprop="telephone">(402) 878-6678</p>
+                </div>
+            </div>
+          </div>
+          <span class="geo" itemprop="geo" itemscope itemtype="https://schema.org/GeoCoordinates">
+                <meta itemprop="latitude" content="42.92791" />
+                <meta itemprop="longitude" content="-85.69475" />
+                <span class="latitude">
+                  <span class="value-title" title="42.92791" ></span>
+                </span>
+                <span class="longitude">
+                  <span class="value-title" title="-85.69475"></span>
+                </span>
+              </span>
+          <div class="clear"></div>
+          <div class="profile_action">
+            <div class="biz_actions" id="biz_action_32958710">
+
+              <div class="wrap-temporary-list" id="wrap-temporary-list">
+                <div id="b_add_to_temporary_list" class="add_to_list_container">
+                  <div class="list_cont_in">
+                  </div>
+                </div>
+                <div id="select-button-32958710">
+                    <a href="#" class="btn-add-to-list biz_action select_business add_select to-tool-tip" data-biz-id="32958710" data-current-page="show_app" rel="nofollow">
+    <span class="action_icon"></span><span class="dropdown">Select</span>
+  </a>
+
+                </div>
+              </div>
+              <span id="a_email_profile"><a href="#" class="biz_sendmail biz_action btn-send-business" data-biz="32958710"><span class="action_icon"></span>Send</a></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+  </div>
+</div>
+
+    
+    <div class="right-body">
+    
+  <section class="recently-viewed sidebar-businesses" id="similar-businesses">
+  <h3 class="side-title">Restaurants/Food &amp; Dining:</h3>
+  <ul class="recently">
+      <li>
+        <a href="https://la-michoacana-wyoming.hub.biz" class="t"><img width="48" height="48" alt="La Michoacana in Wyoming, MI" src="https://hubbiz.net/images/business_logo.png" />La Michoacana</a>
+        <span class="c">Restaurants/Food &amp; Dining in Wyoming, MI</span> <p>1284 36Th St. Sw</p>
+      </li>
+      <li>
+        <a href="https://market-seoul.hub.biz" class="t"><img width="48" height="48" alt="Seoul Market in Wyoming, MI" src="https://hubbiz.net/images/business_logo.png" />Seoul Market</a>
+        <span class="c">Restaurants/Food &amp; Dining in Wyoming, MI</span> <p>660 36th St SW</p>
+      </li>
+      <li>
+        <a href="https://tacos-veloz-mi.hub.biz" class="t"><img width="48" height="48" alt="Taco Veloz in Wyoming, MI" src="https://hubbiz.net/images/business_logo.png" />Taco Veloz</a>
+        <span class="c">Restaurants/Food &amp; Dining in Wyoming, MI</span> <p>1240 Burton St Sw</p>
+      </li>
+  </ul>
+</section>
+
+    <section class="biz-share-box" >
+      <div class="side-title">QR Code:</div>
+      <div class="qr_code">
+        <div class="qr" id="qr_code_biz"></div>
+          <a href="#" class="qrd button-sidebar download-qr-code" data-f="qr_code_biz" data-biz-id="32958710" rel="nofollow">Download</a>
+          <div class="or-other">&mdash; or embed &mdash;</div>
+          <textarea id="business_qr_code" class="code vbc_code_profile"><a href="https://shelleys-kitchen.hub.biz"><img src="https://qrcode.hubbiz.net/qr_code/mi/110/shelleys-kitchen.png?from=embed&amp;v11" width="120" height="120" /></a></textarea>
+          <div data-clipboard-target="business_qr_code" class="copy_code button-sidebar"  data-action="QR Code Copied - Menus">Copy code</div>
+          <p class="qr-desc">
+            <a href="https://hub.biz/business_registration/pick_domain?s=qr-code-scan" rel="nofollow" style="text-decoration: underline;margin-top: 8px;">Add your business</a> for free and<br/>create your own QR Code.
+          </p>
+      </div>
+    </section>
+  <section id="profile_biz_tools">
+  <div class="side-title">Own this company?</div>
+      <a href="#" class="button-sidebar open-signup btn-claim-listing" rel="nofollow" data-message="Claim the Listing: Shellies Kitchen" data-post-action="claim:32958710">Claim this Listing</a>
+    <div class="or-other">&mdash; or &mdash;</div>
+    <a href="https://hub.biz/business_registration/pick_domain?s=add-biz-sidebar" class="button-sidebar add-biz-btn" rel="nofollow">Add your Company for Free</a>
+</section>
+
+</div>
+    
+  </div>
+  <div id="app_canvas_business_content">
+    <div id="back_to_business">
+      <a href="https://shelleys-kitchen.hub.biz" class="arrow back-to-business" style="float: left;">
+        <div class="arrow_left"></div>
+        <div class="middle">Back to Shellies Kitchen</div>
+        <div class="right_edge"></div>
+      </a>
+    </div>
+    
+    <div class="app" id="menus">
+  <h1>Shellies Kitchen Service List</h1>
+  <iframe src="https://www.facebook.com/plugins/share_button.php?href=https://shelleys-kitchen.hub.biz/app/online-menu&layout=button&size=large&mobile_iframe=true&appId=121331527916049&width=73&height=28" width="73" height="28" style="border:none;overflow:hidden" scrolling="no" frameborder="0" allowTransparency="true" allow="encrypted-media"></iframe>
+  
+    <div class="n-menu-wrap"> <h2>Menu</h2> 
+<ul class="menu-sections">
+    <li>
+      <h3 class="s-title">Breakfast</h3>
+      <p class="section-desc">Breakfast combination include choice of toast white, wheat, rye, or homemade white (English muffin toast-English muffin raisin toast for an additional charge). Egg cooked to order, 3red egg free on request. Substitute egg whites for an additional charge.</p>
+      <ul class="section-items">
+        <li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Charlie&#39;s Special</p>
+      <p class="entry-desc">2 eggs, potatoes with a 1-2 order biscuits, gravy and no toast. Choose a potato: American Fries, Hash Browns.</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$8.25</span>
+          </td>
+        </tr>
+    </table>
+</li>
+<li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Eggs and Toast</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$3.65</span>
+          </td>
+        </tr>
+    </table>
+</li>
+
+      </ul>
+    </li>
+    <li>
+      <h3 class="s-title">Breakfast Junior Omelettes</h3>
+      <p class="section-desc">All omelettes include toast (White, wheat, swirl rye, homemade white and sourdough). Add English muffin, English muffin toast, raisin English muffin or bagel) for an additional charge. Make it a scramble for the same price as an omelette. Substitute egg whites for an additional charge.</p>
+      <ul class="section-items">
+        <li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Shelley&#39;s Junior Omelette</p>
+      <p class="entry-desc">Avocado, cream cheese, cheddar cheese, onion and bacon.</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$7.65</span>
+          </td>
+        </tr>
+    </table>
+</li>
+<li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Shelley&#39;s Junior Omelette with Potatoes</p>
+      <p class="entry-desc">Avocado, cream cheese, cheddar cheese, onion and bacon. Choose a potato: American Fries, Hash Browns.</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$9.45</span>
+          </td>
+        </tr>
+    </table>
+</li>
+
+      </ul>
+    </li>
+    <li>
+      <h3 class="s-title">Breakfast Omelettes</h3>
+      <p class="section-desc">All omelettes include toast (White, wheat, swirl rye, homemade white and sourdough). Add English muffin, English muffin toast, raisin English muffin or bagel) for an additional charge. Make it a scramble for the same price as an omelette. Substitute egg whites for an additional charge.</p>
+      <ul class="section-items">
+        <li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Shelley&#39;s Omelette</p>
+      <p class="entry-desc">Avocado, cream cheese, cheddar cheese, onion and bacon.</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$8.65</span>
+          </td>
+        </tr>
+    </table>
+</li>
+<li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Shelley&#39;s Omelette with Potatoes</p>
+      <p class="entry-desc">Avocado, cream cheese, cheddar cheese, onion and bacon. Choose a potato: American Fries, Hash Browns.</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$10.45</span>
+          </td>
+        </tr>
+    </table>
+</li>
+
+      </ul>
+    </li>
+    <li>
+      <h3 class="s-title">Breakfast Sandwiches</h3>
+      
+      <ul class="section-items">
+        <li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Breakfast Sandwich</p>
+      <p class="entry-desc">Egg with cheese on grilled English muffin toast.</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$4.75</span>
+          </td>
+        </tr>
+    </table>
+</li>
+<li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Breakfast Sandwich with Meat</p>
+      <p class="entry-desc">Egg with cheese on grilled English muffin toast. Choose a meat: Bacon, Ham, Sausage.</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$5.75</span>
+          </td>
+        </tr>
+    </table>
+</li>
+
+      </ul>
+    </li>
+    <li>
+      <h3 class="s-title">Breads</h3>
+      
+      <ul class="section-items">
+        <li>
+  <div class="entry-title-desc">
+    <p class="entry-title">White Bread</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$1.90</span>
+          </td>
+        </tr>
+    </table>
+</li>
+<li>
+  <div class="entry-title-desc">
+    <p class="entry-title">Wheat Bread</p>
+  </div>
+    <table class="menu-choices">
+        <tr>
+          <td class="entry_desc">
+            
+            
+          </td>
+          <td class="entry_prices">
+            <span class="big-price">$1.90</span>
+          </td>
+        </tr>
+    </table>
+</li>
+
+      </ul>
+    </li>
+</ul>
+</div>
+    <div class="menu_provider">
+   <a href="https://www.singleplatform.com/partner-lp?ref=Hubbiz&amp;sp_channel=viral&amp;sp_source=publisher&amp;sp_campaign=sp&amp;sp_dt=20191202" rel="nofollow" target="_blank"><img src="https://a.singleplatform.com/Hubbiz/shellies-kitchen/provided_by.png?sp_dt=20191202" alt="attribution"></a>
+</div>
+
+</div>
+
+  </div>
+  <div class="clear"></div>
+</div>
+<div class="clear"></div>
+<div id="claim_popup" title="Claim Shellies Kitchen" style="display:none;"></div><div id="customize_popup" title="Customize the Virtual Business Card" style="display:none;"></div>
+<script type="text/javascript">
+  var _hbz_log = _hbz_log || {};
+  _hbz_log.user_id = '0';
+  _hbz_log.k1 = '483ee33e-8b74-4f34-8622-8dc7d736866c';
+  _hbz_log.req_id = 'hz-0286630d-d3e4-48cc-844c-dd5006bc1850';
+  _hbz_log.pt = 'menus_show';
+  _hbz_log.c = 'Wyoming';
+  _hbz_log.stt = 'MI';
+  _hbz_log.business_id = '32958710';
+  _hbz_log.btg = '6';
+  _hbz_log.xid = 0;
+  PreHbz.onStart(function() {
+    setTimeout(function() { if (Hubbiz && Hubbiz.Analytics) Hubbiz.Analytics.logExit(); }, 6000);
+    function evTime(ev, time) { setTimeout(function() { if (Hubbiz && Hubbiz.Analytics) Hubbiz.Analytics.trackEvent(ev, _hbz_log); }, time); }
+    evTime('show', 1500);
+    evTime('heart_beat', 10000);
+  });
+</script>
+
+<script type="text/javascript">
+  PreHbz.onStart(function() {
+    Hbz.load_clips();
+  });
+</script>
+<input type="hidden" name="current_page" id="current_page" value="show_app" />
+
+<div class="clear"></div>
+</div>
+<script type="text/javascript">
+  var _hbz_log = _hbz_log || {};
+  _hbz_log.user_id = '0';
+  _hbz_log.k1 = '483ee33e-8b74-4f34-8622-8dc7d736866c';
+  _hbz_log.req_id = 'hz-0286630d-d3e4-48cc-844c-dd5006bc1850';
+  _hbz_log.pt = 'menus_show';
+  _hbz_log.c = 'Wyoming';
+  _hbz_log.stt = 'MI';
+  _hbz_log.business_id = '32958710';
+  _hbz_log.btg = '6';
+  _hbz_log.xid = 0;
+  PreHbz.onStart(function() {
+    setTimeout(function() { if (Hubbiz && Hubbiz.Analytics) Hubbiz.Analytics.logExit(); }, 6000);
+    function evTime(ev, time) { setTimeout(function() { if (Hubbiz && Hubbiz.Analytics) Hubbiz.Analytics.trackEvent(ev, _hbz_log); }, time); }
+    evTime('show', 1500);
+    evTime('heart_beat', 10000);
+  });
+</script>
+<footer>
+<div id="footer">
+  <div id="footer_inner">
+    <div class="clear"></div>
+    <div class="logo-footer"><a href="https://hub.biz" rel="nofollow"><img alt="Home Hubbiz" src="https://hubbiz.net/images/logo-footer.png" width="80" height="40"></a></div>
+    <p id="bottom_links">Copyright &copy; 2011-2026 <a href="https://hub.biz" rel="nofollow">Hubbiz ®</a>
+      | <a href="https://hub.biz/contact" class="open-feedback" rel="nofollow">Contact Hubbiz</a>
+      | <a href="https://hub.biz/c/terms-of-use" rel="nofollow">Terms of Use</a>
+      | <a href="https://hub.biz/c/privacy-policy" rel="nofollow">Privacy Policy</a>
+      | <a href="http://www.facebook.com/hubbiz" rel="nofollow" target="_blank">Facebook</a>
+      | <a href="http://www.twitter.com/hubbiz" rel="nofollow" target="_blank">Twitter</a>
+    </p>
+    <a class="ico up scrollto" rel="nofollow" href="#"></a>
+  </div>
+</div>
+  <script type="text/javascript">
+    PreHbz.onStart(function() {
+      var _hbz_log = _hbz_log || {};
+      _hbz_log.business_id = '32958710';
+      _hbz_log.app_uri = ''
+      Hubbiz.Analytics.trackEvent('pageview_app', _hbz_log);
+    });
+    function updateSidebar() {
+      const el = $('#profile_biz_tools');
+      if (el.length === 0) { return; }
+      const pos = $(window).height() - (el.position().top + el.height()) - 75;
+      $('#app_canvas_business_info').css('top', pos)
+    }
+    PreHbz.onStart(function() {
+      updateSidebar();
+      $(window).on('resize', updateSidebar);
+    })
+  </script>
+
+</footer><div id="feedback_container"><script>window._feedBackUrl = '/feedbacks/feedback_bar?business_id=32958710';</script></div>
+<script>window.__fb_app_id = '121331527916049';</script>
+
+<input type="hidden" name="selected_counter" id="selected_counter" value="0" />
+<script>
+  PreHbz.onStart(
+      function() {
+        const defaultParams = { user_id: '0', visitor_id: '1669645762' };
+        if (Hubbiz && Hubbiz.Analytics && Hubbiz.Analytics.defaultParams) $.extend(Hubbiz.Analytics.defaultParams, defaultParams);
+        if (Hbz && Hbz.defaultParamsEvents) $.extend(Hbz.defaultParamsEvents, defaultParams);
+      }
+  );
+</script>
+<div id="container_temporary_list" class="add_to_list_container">
+  <div class="list_cont_in"></div>
+</div>
+<script>
+  window.addEventListener("load", function() {
+    const head = document.head;
+    const link = document.createElement("link");
+    link.type = "text/css";
+    link.rel = "stylesheet";
+    link.href = 'https://hubbiz.net/assets/application-non-critical-2a04aa49baefe87d339ef38acdaa4f56f605028fc0023935765786f1c124852a.css';
+    head.appendChild(link);
+  });
+</script>
+<link rel="stylesheet" href="https://hubbiz.net/assets/mobile/signup-form-d03858347da72840ab6d2c83f6403ed89bbde25f5a9df32fa5c51fe18d9c22a5.css" /><script src="https://hubbiz.net/assets/post_hbz-6fa7d6f0d62a361e39aab39f86e0ee3c8d5140a762a5e8eca22d13bbc4e4fc5d.js" defer="defer"></script></body>
+</html>

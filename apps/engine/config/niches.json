@@ -1,0 +1,300 @@
+{
+  "_meta": {
+    "description": "Tablr restaurant design system. Palette, typography, menu structure, and copy patterns for autonomous restaurant website modernization.",
+    "supported_niches": ["food"],
+    "default_niche": "food",
+    "site_pages": ["home", "menu", "about", "contact"]
+  },
+  "keywords": {
+    "food": [
+      "restaurant",
+      "menu",
+      "dining",
+      "diner",
+      "cuisine",
+      "chef",
+      "bistro",
+      "brasserie",
+      "trattoria",
+      "osteria",
+      "eatery",
+      "cafe",
+      "café",
+      "coffee",
+      "bakery",
+      "patisserie",
+      "steakhouse",
+      "sushi",
+      "ramen",
+      "pizzeria",
+      "pizza",
+      "taqueria",
+      "grill",
+      "kitchen table",
+      "reservation",
+      "reservations",
+      "prix fixe",
+      "tasting menu",
+      "wine bar",
+      "cocktail",
+      "gastropub",
+      "food",
+      "catering",
+      "taco",
+      "tacos",
+      "burrito",
+      "quesadilla",
+      "cantina",
+      "mexican",
+      "tex-mex",
+      "nachos",
+      "enchilada",
+      "margarita",
+      "noodle",
+      "barbecue",
+      "bbq",
+      "seafood",
+      "vegan",
+      "vegetarian",
+      "deli",
+      "tapas",
+      "pho",
+      "fine dining"
+    ]
+  },
+  "niches": {
+    "food": {
+      "label": "Food & Restaurant",
+      "voice_tone": "Warm, sensory, confident. Communicates hospitality, craft and an unforgettable table.",
+      "fonts": {
+        "heading": "Fraunces",
+        "body": "Inter",
+        "google_url": "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap"
+      },
+      "palette": {
+        "bg": "#140D0A",
+        "surface": "#1E1410",
+        "primary": "#3A241A",
+        "accent": "#E0A458",
+        "text": "#F7EFE6",
+        "muted": "#C2A98F",
+        "line": "rgba(224,164,88,0.18)"
+      },
+      "hero": {
+        "eyebrow": "Now Taking Reservations",
+        "headline": "{NAME}",
+        "subheadline": "A table worth travelling for. Seasonal plates, a considered wine list, and hospitality that lingers long after the last course.",
+        "primary_cta": "Reserve a Table",
+        "secondary_cta": "View the Menu"
+      },
+      "trust_stats": [
+        { "value": "4.8★", "label": "Average Guest Rating" },
+        { "value": "12 yrs", "label": "Serving the Neighborhood" },
+        { "value": "Nightly", "label": "Seasonal Tasting Menu" }
+      ],
+      "services": [
+        {
+          "title": "Seasonal Kitchen",
+          "desc": "A menu that changes with the market — produce-led plates built around what's at its peak."
+        },
+        {
+          "title": "Curated Wine & Cocktails",
+          "desc": "A sommelier-built list and house cocktails designed to pair with every course."
+        },
+        {
+          "title": "Private Dining & Events",
+          "desc": "Intimate rooms and full buyouts for celebrations, tastings and corporate evenings."
+        },
+        {
+          "title": "Effortless Reservations",
+          "desc": "Book in seconds, tell us about allergies and occasions, and arrive to a table that's ready."
+        }
+      ],
+      "section_titles": {
+        "services": "Featured Menu",
+        "trust": "Why Guests Return"
+      },
+      "menu_label": "Menu",
+      "contact": {
+        "intro": "We'd love to see you. Reach out for reservations, private dining, catering, or any questions about your visit.",
+        "form_placeholder": "Reservation request, party size, or message"
+      },
+      "subtype_profiles": {
+        "coffee": {
+          "layout": "cinematic",
+          "fonts": {
+            "heading": "Cormorant Garamond",
+            "body": "DM Sans",
+            "google_url": "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600&display=swap"
+          },
+          "hero": {
+            "eyebrow": "Specialty Coffee",
+            "primary_cta": "Visit Us",
+            "secondary_cta": "Shop Coffee"
+          },
+          "reservation": {
+            "heading": "Visit Our Cafe",
+            "subheading": "Find locations, hours, and order ahead.",
+            "cta": "Get Directions"
+          },
+          "menu_label": "Coffee & Goods",
+          "contact": {
+            "intro": "Visit our cafes, order online, or reach out about wholesale partnerships and subscriptions.",
+            "form_placeholder": "Questions about coffee, orders, or wholesale"
+          }
+        },
+        "brewery": {
+          "layout": "editorial",
+          "hero": {
+            "eyebrow": "Craft Beer & Kitchen",
+            "primary_cta": "Visit the Taproom",
+            "secondary_cta": "View Menu"
+          },
+          "menu_label": "Food & Drink"
+        },
+        "mexican": {
+          "layout": "taqueria",
+          "fonts": {
+            "heading": "Outfit",
+            "body": "Source Sans 3",
+            "google_url": "https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap"
+          },
+          "palette": {
+            "bg": "#1A0F0A",
+            "surface": "#261610",
+            "primary": "#8B1E12",
+            "accent": "#F4A024",
+            "text": "#FFF8F0",
+            "muted": "#D4A574",
+            "line": "rgba(244,160,36,0.22)"
+          },
+          "hero": {
+            "eyebrow": "Tacos & Plates",
+            "primary_cta": "Order Now",
+            "secondary_cta": "View Menu"
+          },
+          "reservation": {
+            "heading": "Visit Us",
+            "subheading": "Walk in or call ahead for large parties. Fresh tacos and plates made to order.",
+            "cta": "Get Directions"
+          },
+          "menu_label": "Tacos & Plates",
+          "menu_category_order": [
+            "Breakfast", "Tacos", "Burritos", "Quesadillas", "Tostadas", "Tortas",
+            "Gorditas", "Flautas", "Alambres", "Plates", "Sides", "Drinks"
+          ],
+          "contact": {
+            "intro": "Call for hours, catering, or large orders. We look forward to feeding you.",
+            "form_placeholder": "Questions about catering, hours, or your order"
+          }
+        },
+        "bbq": {
+          "layout": "editorial",
+          "hero": {
+            "eyebrow": "Smoked Daily",
+            "primary_cta": "Order Now",
+            "secondary_cta": "View Menu"
+          }
+        },
+        "pizza": {
+          "layout": "editorial",
+          "hero": {
+            "eyebrow": "Wood-Fired & Hand-Tossed",
+            "primary_cta": "Order Online",
+            "secondary_cta": "View Menu"
+          },
+          "reservation": {
+            "heading": "Visit Us",
+            "subheading": "Dine in, carry out, or order ahead. Fresh pies made to order.",
+            "cta": "Get Directions"
+          },
+          "menu_label": "Pizza & Plates"
+        },
+        "bakery": {
+          "layout": "bistro",
+          "fonts": {
+            "heading": "DM Serif Display",
+            "body": "DM Sans",
+            "google_url": "https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;600&display=swap"
+          },
+          "hero": {
+            "eyebrow": "Baked Fresh Daily",
+            "primary_cta": "Order Ahead",
+            "secondary_cta": "View Menu"
+          },
+          "reservation": {
+            "heading": "Visit the Bakery",
+            "subheading": "Stop in for fresh bread and pastries, or place a custom order.",
+            "cta": "Get Directions"
+          },
+          "menu_label": "Bakery & Pastries",
+          "contact": {
+            "intro": "Reach out about custom cakes, catering orders, or wholesale.",
+            "form_placeholder": "Custom order, catering, or a question"
+          }
+        }
+      },
+      "reservation": {
+        "enabled": true,
+        "heading": "Reserve Your Table",
+        "subheading": "Tell us when you're coming and we'll have everything ready. For parties of 8 or more, please call ahead.",
+        "cta": "Confirm Reservation",
+        "party_sizes": [
+          "1 guest",
+          "2 guests",
+          "3 guests",
+          "4 guests",
+          "5 guests",
+          "6 guests",
+          "7+ (call us)"
+        ],
+        "services_note": "Dinner served Tue–Sun · 5:00pm–10:30pm · Bar opens at 4:00pm"
+      },
+      "menu": [
+        {
+          "category": "To Start",
+          "items": [
+            { "name": "Wood-Oven Focaccia", "desc": "Cultured butter, sea salt, rosemary", "price": "12" },
+            { "name": "Heirloom Tomato", "desc": "Burrata, basil oil, aged balsamic", "price": "18" },
+            { "name": "Hand-Cut Tartare", "desc": "Grass-fed beef, egg yolk, grilled sourdough", "price": "21" }
+          ]
+        },
+        {
+          "category": "Mains",
+          "items": [
+            { "name": "Saffron Risotto", "desc": "Carnaroli rice, parmesan, brown butter", "price": "29" },
+            { "name": "Dry-Aged Ribeye", "desc": "Confit potato, charred allium, bordelaise", "price": "46" },
+            { "name": "Line-Caught Branzino", "desc": "Fennel, citrus, salsa verde", "price": "38" }
+          ]
+        },
+        {
+          "category": "To Finish",
+          "items": [
+            { "name": "Dark Chocolate Tart", "desc": "Salted caramel, creme fraiche", "price": "14" },
+            { "name": "Seasonal Sorbet", "desc": "Three scoops, market fruit", "price": "11" }
+          ]
+        }
+      ],
+      "value_propositions": [
+        "Menu-first design that makes the food the hero and drives reservations, not just clicks.",
+        "Frictionless mobile booking that captures covers the moment a guest is hungry.",
+        "Atmosphere-rich visuals that sell the room before a guest ever walks in."
+      ],
+      "ownable_angle": "The neighborhood table whose website tastes as good as the food looks.",
+      "competitors": [
+        {
+          "name": "Legacy Family Restaurant",
+          "weaknesses": ["PDF-only menu", "no online reservations", "slow image-heavy site"]
+        },
+        {
+          "name": "Trendy Pop-Up Concept",
+          "weaknesses": ["menu buried in social posts", "no hours or location surfaced", "broken mobile booking"]
+        },
+        {
+          "name": "Chain Casual Dining",
+          "weaknesses": ["generic corporate template", "stock food photography", "no sense of place or chef"]
+        }
+      ]
+    }
+  }
+}

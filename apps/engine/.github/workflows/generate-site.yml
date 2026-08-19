@@ -1,0 +1,238 @@
+name: Autonomous Web Designer Engine — Production Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      client_url:
+        description: 'Client Website URL (Brand Bible extraction source)'
+        required: false
+        default: ''
+      industry:
+        description: 'Restaurant type hint (auto-detect | food)'
+        required: false
+        default: 'auto-detect'
+      business_name:
+        description: 'Business Name (polished fallbacks applied if blank)'
+        required: false
+        default: ''
+      contact_email:
+        description: 'Contact Email / Formspree hash (mailto fallback if blank)'
+        required: false
+        default: ''
+      formspree_hash:
+        description: 'Formspree Hash or full URL (mailto fallback if blank)'
+        required: false
+        default: ''
+      run_ai_critique:
+        description: 'Run Stage 05 AI critique loop? (requires Ollama — skipped in CI)'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+jobs:
+  # ══ Stage 01-02: Brand Extraction + Static Analysis ══════════════════════════
+  brand-extract:
+    name: "Stage 01 — Brand Bible Extraction"
+    runs-on: ubuntu-latest
+    outputs:
+      industry: ${{ steps.extract.outputs.industry }}
+      primary_color: ${{ steps.extract.outputs.primary }}
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.x
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Stage 01 — Execute Brand Color Extractor
+        id: extract
+        run: |
+          echo "::group::Brand Extraction Log"
+          python scripts/extract_brand.py \
+            "${{ github.event.inputs.client_url }}" \
+            "${{ github.event.inputs.industry }}"
+          echo "::endgroup::"
+
+          # Parse output for downstream stages
+          PRIMARY=$(python -c "import json; d=json.load(open('brand_colors.json')); print(d.get('palette',{}).get('accent','#C8A24B'))")
+          INDUSTRY=$(python -c "import json; d=json.load(open('brand_colors.json')); print(d.get('niche', d.get('detected_industry','food')))")
+          echo "primary=$PRIMARY" >> $GITHUB_OUTPUT
+          echo "industry=$INDUSTRY" >> $GITHUB_OUTPUT
+          echo "✓ Accent: $PRIMARY | Niche: $INDUSTRY"
+
+      - name: Upload brand_colors.json artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: brand-colors
+          path: brand_colors.json
+          retention-days: 7
+
+  # ══ Stage 03-04: Build + CSS Compile ═════════════════════════════════════════
+  build-and-compile:
+    name: "Stage 03-04 — Culture-First Build + CSS"
+    runs-on: ubuntu-latest
+    needs: brand-extract
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Download brand colors artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: brand-colors
+
+      - name: Install Node Dependencies
+        run: npm ci
+
+      - name: Stage 03 — Hardened Variable Compilation
+        run: |
+          echo "::group::Generator Log"
+          node scripts/generate.js
+          echo "::endgroup::"
+        env:
+          BUSINESS_NAME:  "${{ github.event.inputs.business_name }}"
+          CONTACT_EMAIL:  "${{ github.event.inputs.contact_email }}"
+          FORMSPREE_HASH: "${{ github.event.inputs.formspree_hash }}"
+
+      - name: Stage 04 — Ship Self-Contained Production Stylesheet
+        run: npm run build:css
+
+      - name: Verify dist outputs exist
+        run: |
+          test -f dist/index.html || (echo "❌ dist/index.html missing" && exit 1)
+          test -f dist/menu.html  || (echo "❌ dist/menu.html missing" && exit 1)
+          test -f dist/about.html || (echo "❌ dist/about.html missing" && exit 1)
+          test -f dist/contact.html || (echo "❌ dist/contact.html missing" && exit 1)
+          test -f dist/styles.css || (echo "❌ dist/styles.css missing" && exit 1)
+          echo "✓ dist/index.html: $(wc -c < dist/index.html) bytes"
+          echo "✓ dist/styles.css: $(wc -c < dist/styles.css) bytes"
+
+      - name: Stage 04b — Multipage Quality Gate (fail-closed, Gemini-off)
+        # Static multipage gate only — no GEMINI_API_KEY so CI stays
+        # deterministic and credit-free. A failing gate blocks delivery.
+        run: |
+          echo "::group::Quality Gate"
+          node scripts/quality-gate.js --json
+          echo "::endgroup::"
+        env:
+          GEMINI_API_KEY: ''
+          GOOGLE_API_KEY: ''
+
+      - name: Stage 05 — Static Code Critique (CI-mode, no Ollama)
+        run: |
+          echo "::group::Static Audit"
+          node -e "
+          const fs = require('fs');
+          const pages = ['index','menu','about','contact'];
+          const issues = [];
+          for (const p of pages) {
+            const html = fs.existsSync('dist/' + p + '.html') ? fs.readFileSync('dist/' + p + '.html','utf8') : '';
+            if (!html) { issues.push('CRITICAL: Missing ' + p + '.html'); continue; }
+            if (!html.includes('viewport')) issues.push('CRITICAL: ' + p + '.html missing viewport');
+            if (!html.includes('lang='))    issues.push('WARNING: ' + p + '.html missing lang');
+          }
+          const css  = fs.existsSync('dist/styles.css')  ? fs.readFileSync('dist/styles.css', 'utf8') : '';
+          if (!css.includes('@media'))    issues.push('WARNING: No responsive breakpoints');
+          if (!css.includes('.nav-toggle')) issues.push('WARNING: Mobile nav toggle styles missing');
+          const critical = issues.filter(i => i.startsWith('CRITICAL'));
+          if (issues.length > 0) {
+            console.log('Critique issues found:');
+            issues.forEach(i => console.log('  • ' + i));
+          } else {
+            console.log('✓ Static audit passed — no critical issues');
+          }
+          if (critical.length) process.exit(1);
+          "
+          echo "::endgroup::"
+
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-output
+          path: dist/
+          retention-days: 30
+
+      - name: Upload quality-gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-gate-report
+          path: |
+            brand_colors.json
+            dist/build-manifest.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # ══ Stage 06: Delivery — Commit & Push ═══════════════════════════════════════
+  delivery:
+    name: "Stage 06 — Production Delivery"
+    runs-on: ubuntu-latest
+    # Only push to main when the build + quality-gate job succeeded.
+    needs: build-and-compile
+    if: success()
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-output
+          path: dist/
+
+      - name: Download brand colors
+        uses: actions/download-artifact@v4
+        with:
+          name: brand-colors
+
+      - name: Stage 06 — Commit & Deploy Distribution
+        run: |
+          git config --global user.name  "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add dist/ brand_colors.json
+          if git diff --cached --quiet; then
+            echo "No distribution changes detected — skipping commit."
+          else
+            INDUSTRY="${{ needs.brand-extract.outputs.industry }}"
+            PRIMARY="${{ needs.brand-extract.outputs.primary_color }}"
+            git commit -m "🚀 Deploy: Engine Pipeline build [${INDUSTRY}] primary=${PRIMARY} [skip ci]"
+            git push origin main
+            echo "✅ Production distribution committed and pushed"
+          fi
+
+      - name: Write build summary
+        run: |
+          node -e "
+          const fs = require('fs');
+          const brand = JSON.parse(fs.readFileSync('brand_colors.json','utf8'));
+          const summary = \`# Tablr Build Summary
+
+Generated: \${new Date().toISOString()}
+Restaurant niche: \${brand.niche || brand.detected_industry || 'food'}
+Accent Color: \${(brand.palette||{}).accent}
+
+Pipeline completed all stages successfully (extract → generate → CSS → quality-gate → delivery).
+Quality gate is fail-closed: this commit only lands when the multipage gate passes.
+\`;
+          fs.mkdirSync('dist/delivery', {recursive: true});
+          fs.writeFileSync('dist/delivery/build-summary.md', summary);
+          console.log('✓ Build summary generated');
+          "
+
+      - name: Upload delivery bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: delivery-bundle
+          path: dist/
+          retention-days: 90

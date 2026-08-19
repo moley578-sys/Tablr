@@ -1,0 +1,119 @@
+{
+  "_comment": "Shared truth for copy sanitisation. scripts/copy-sanitizer.js (generator, gate, critique) and scripts/extract_brand.py (extractor) are both tested against this file so the two implementations cannot drift. Every string in `code` must be refused as copy; every string in `prose` must be accepted. Add a new entry here the moment a leak is found in the wild, before fixing it.",
+  "code": [
+    {
+      "why": "Weebly/Square analytics bootstrap. Shipped to production as an about paragraph: a bare member assignment with no var/let/const keyword, which every earlier denylist rule required.",
+      "text": "_W.Analytics = _W.Analytics || {'trackers': {}};"
+    },
+    {
+      "why": "Second line of the same Weebly block.",
+      "text": "_W.Analytics.trackers.wGA = '_gaq';"
+    },
+    {
+      "why": "Font declaration rendered as a hero lede.",
+      "text": "@font-face { font-family: 'Brand'; src: url('/f.woff2') format('woff2'); }"
+    },
+    {
+      "why": "CDN base path assignment seen in a footer.",
+      "text": "var STATIC_BASE = \"https://cdn.example.com/assets\";"
+    },
+    {
+      "why": "Responsive breakpoint harvested as prose.",
+      "text": "@media (max-width: 768px) { .hero { padding: 0; } }"
+    },
+    {
+      "why": "Bare CSS declaration run with no braces.",
+      "text": "font-style: normal; font-weight: 500; src: local('X');"
+    },
+    {
+      "why": "Selector block.",
+      "text": ".hero-title { color: #fff; letter-spacing: -0.02em; }"
+    },
+    {
+      "why": "Wix-style global namespace guard.",
+      "text": "window.wixPerformanceMeasurements = window.wixPerformanceMeasurements || [];"
+    },
+    {
+      "why": "Google Tag Manager push.",
+      "text": "dataLayer.push({'event': 'pageview'});"
+    },
+    {
+      "why": "Arrow function callback.",
+      "text": "document.addEventListener('DOMContentLoaded', () => { init(); });"
+    },
+    {
+      "why": "jQuery-style chain.",
+      "text": "$(document).ready(function() { $('.menu').slideDown(); });"
+    },
+    {
+      "why": "Ternary/logical default without keywords.",
+      "text": "config.locale = config.locale || 'en-US';"
+    },
+    {
+      "why": "Raw markup surviving a text extraction.",
+      "text": "<div class=\"row\"><span>Order</span></div>"
+    },
+    {
+      "why": "Squarespace-style bootstrap object.",
+      "text": "Static.SQUARESPACE_CONTEXT = {\"website\":{\"id\":\"abc\"}};"
+    },
+    {
+      "why": "Important override.",
+      "text": "display: none !important;"
+    }
+  ],
+  "prose": [
+    {
+      "why": "Ordinary venue positioning line.",
+      "text": "Tacos El Caporal is where 28th Street goes for homestyle Mexican cooking with house seasoning and no filler."
+    },
+    {
+      "why": "Copy containing a price. The '$' must not be treated as a code symbol.",
+      "text": "Every plate is made to order and most stay under $12."
+    },
+    {
+      "why": "Ampersand and em dash are legitimate punctuation.",
+      "text": "Family-owned & operated since 1998 — still roasting every batch by hand."
+    },
+    {
+      "why": "Single semicolon used stylistically.",
+      "text": "We open early; the pastries rarely last past ten."
+    },
+    {
+      "why": "Accented characters must survive.",
+      "text": "Our gorditas, sopes y tortas are pressed fresh each morning in the café."
+    },
+    {
+      "why": "Short tagline. Copy quality is judged elsewhere, not here.",
+      "text": "Slow-roasted, never rushed."
+    },
+    {
+      "why": "Hours-style copy with numbers and a colon.",
+      "text": "Kitchen closes at 9:30 on weeknights and 11 on Fridays."
+    },
+    {
+      "why": "Sold-out notice pulled from a real storefront banner.",
+      "text": "Select coffees temporarily sold out online. Retail bags are still available at all cafe locations."
+    },
+    {
+      "why": "Copy mentioning a domain should still read as prose.",
+      "text": "Order ahead for pickup or catering by calling the shop directly."
+    },
+    {
+      "why": "Wholesale description with a comma list.",
+      "text": "We partner with cafes, restaurants, and markets through our wholesale program."
+    },
+    {
+      "why": "Parentheses in real copy. A space precedes '(', unlike a function call.",
+      "text": "We cater parties of twenty or more (with two days notice)."
+    },
+    {
+      "why": "Percentages and hyphenated ranges are normal promotional copy.",
+      "text": "Take 15% off select apparel items through the end of summer."
+    },
+    {
+      "why": "Question form must survive the statement-terminator rule.",
+      "text": "Planning a rehearsal dinner or an office lunch?"
+    }
+  ]
+}

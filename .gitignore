@@ -37,17 +37,19 @@ next-env.d.ts
 
 # Local-only product and tooling (not part of the public web deploy)
 /Web-design-main/
-/apps/engine/
 /graphic-whisper-play/
 .mcp/
 .cursor/
 .vercel/
 .turbo/
 
-# Engine job artifacts / caches (also covered by /apps/engine/)
+# Engine job artifacts / caches
 apps/engine/jobs/
 apps/engine/previews/
 apps/engine/**/__pycache__/
+apps/engine/.env
+apps/engine/.env.*
+!apps/engine/.env.example
 *.pyc
 .venv/
 venv/

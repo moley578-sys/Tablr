@@ -1,0 +1,81 @@
+{
+  "name": "tablr-engine",
+  "version": "1.0.0",
+  "description": "Tablr Phase 1 — Autonomous restaurant website modernization engine. Analyzes restaurant URLs and generates mobile-first Home, Menu, About, and Contact pages.",
+  "main": "scripts/generate.js",
+  "scripts": {
+    "test": "npm run debug:scan && npm run lint && npm run test:adaptive && npm run test:menu-verifier && npm run test:tax-probe && npm run test:ux-probe && node scripts/test-featureable.js && npm run test:extractor && npm run test:copy && npm run test:gate",
+    "test:gate": "node scripts/test-quality-gate.js",
+    "test:copy": "node scripts/test-copy-sanitizer.js",
+    "test:extractor": "python scripts/test-source-code-copy.py && python scripts/test-ordering-app-menu.py && python scripts/test-ordering-modifiers.py && python scripts/test-site-intelligence.py",
+    "test:tax-probe": "node scripts/test-tax-probe.js",
+    "test:ux-probe": "node scripts/test-ux-probe.js",
+    "probe:tax": "node scripts/run-tax-probe.js",
+    "probe:ux": "node scripts/run-ux-probe.js",
+    "debug:scan": "node scripts/debug-scan.js",
+    "extract": "python3 scripts/extract_brand.py",
+    "analyze": "node scripts/analyze_competitors.js",
+    "generate": "node scripts/generate.js",
+    "site": "node scripts/run-site.js",
+    "build:css": "node scripts/build-css.js",
+    "polish": "node scripts/polish.js",
+    "critique": "node scripts/critique.js",
+    "quality-gate": "node scripts/quality-gate.js",
+    "build": "npm run generate && npm run build:css",
+    "pipeline": "npm run extract && npm run analyze && npm run build && npm run polish && npm run quality-gate && npm run critique",
+    "ai:status": "ollama list",
+    "start": "node server.js",
+    "dev": "node server.js",
+    "lint": "node -e \"const {html, css} = require('./js/exporter'); if(!html||!css){process.exit(1);} require('./js/exporter').Exporter.compileWorkspace({}); console.log('lint OK: exporter + config loadable');\" && node -e \"JSON.parse(require('fs').readFileSync('config/niches.json'));console.log('niches.json OK')\"",
+    "test:restaurants": "node scripts/run-test-matrix.js",
+    "test:restaurants:sample": "node scripts/run-test-matrix.js --sample",
+    "test:adaptive": "node scripts/test-adaptive-restaurant.js",
+    "test:menu-verifier": "node scripts/test-menu-verifier.js",
+    "verify:menu": "node scripts/menu-verifier.js",
+    "verify:fixtures": "node scripts/verify-existing-fixtures.js",
+    "prepare": "husky"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Techart484/Web-design.git"
+  },
+  "keywords": [
+    "web-design",
+    "automation",
+    "landing-page",
+    "ai-pipeline",
+    "ollama",
+    "qwen",
+    "deepseek",
+    "brand-extraction",
+    "competitor-analysis",
+    "no-code",
+    "design-system",
+    "motion-library"
+  ],
+  "author": "Techart484",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "jszip": "^3.10.1"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0",
+    "eslint-config-prettier": "^9.1.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.0.8",
+    "prettier": "^3.9.1"
+  },
+  "lint-staged": {
+    "*.{js,ts,jsx,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ]
+  }
+}
