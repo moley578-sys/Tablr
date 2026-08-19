@@ -807,6 +807,20 @@ app.post('/api/remote-build', async (req, res) => {
   }
 });
 
+app.get('/api/health', async (_req, res) => {
+  const pyBin = resolvePython();
+  try {
+    const { stdout } = await new Promise((resolve, reject) => {
+      execFile(pyBin, ['--version'], { timeout: 5000 }, (err, stdout, stderr) => {
+        if (err) reject(err); else resolve({ stdout: (stdout || stderr).trim() });
+      });
+    });
+    res.json({ ok: true, python: pyBin, version: stdout, node: process.version });
+  } catch (err) {
+    res.status(500).json({ ok: false, python: pyBin, error: err.message });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`[🚀] Tablr Engine (Phase 1) live at http://localhost:${PORT}`);
 });
