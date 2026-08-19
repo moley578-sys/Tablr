@@ -150,7 +150,7 @@ assert.match(adminProjectSrc, /Last regenerated/);
 assert.match(adminProjectSrc, /AdminPreviewControls/);
 assert.match(adminProjectSrc, /Vercel site/);
 assert.match(adminProjectSrc, /@\/app\/admin\/regenerate-button/);
-assert.match(workspaceSrc, /Regenerate site/);
+assert.doesNotMatch(workspaceSrc, /Regenerate site/);
 assert.doesNotMatch(workspaceSrc, /Beta customer/);
 
 // Schema: active/archived only, default active.

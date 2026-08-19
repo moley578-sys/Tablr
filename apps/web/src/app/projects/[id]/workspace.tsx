@@ -320,14 +320,6 @@ export default function ProjectWorkspace({
               >
                 Open full preview
               </a>
-              <button
-                type="button"
-                onClick={startBuild}
-                disabled={busy}
-                className="inline-flex rounded-full border border-line px-5 py-2.5 text-sm font-medium hover:border-accent disabled:opacity-60"
-              >
-                {busy ? "Starting…" : "Regenerate site"}
-              </button>
             </div>
           </div>
         )}
