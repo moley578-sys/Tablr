@@ -2183,6 +2183,9 @@ def menu_looks_incomplete(entities):
     if count >= 4 and not has_drinks:
         return True
     return False
+
+
+def extraction_gaps(entities, niche_default_usp=''):
     usp = entities.get('usp') or ''
     return {
         'menu': count_menu_items(entities, valid_only=True) < 8,
