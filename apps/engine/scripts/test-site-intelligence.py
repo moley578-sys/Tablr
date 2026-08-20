@@ -276,6 +276,32 @@ check(
     'The Grand Rapids Fishery',
 )
 check(
+    'static fishery menu loads exact item count',
+    sum(
+        len(s.get('items') or [])
+        for s in (eb.load_static_menu('grand-rapids-fishery') or [])
+    ),
+    17,
+)
+check(
+    'static fishery menu has walleye lunch basket',
+    any(
+        i.get('name') == 'Walleye Lunch Basket'
+        for s in eb.load_static_menu('grand-rapids-fishery')
+        for i in (s.get('items') or [])
+    ),
+    True,
+)
+check(
+    'fishery seed locks static menu',
+    eb.apply_known_venue_seed(
+        {'name': 'Menus for The Fishery', 'contact': {}},
+        'https://places.singleplatform.com/the-fishery-2/menu',
+        '',
+    ).get('_static_menu'),
+    True,
+)
+check(
     'menus for prefix stripped',
     si.clean_business_name(
         'Menus for The Fishery',

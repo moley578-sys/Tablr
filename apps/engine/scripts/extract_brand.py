@@ -24,6 +24,7 @@ import http.cookiejar
 from urllib.parse import urljoin, urlparse
 from collections import Counter
 from html import unescape
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -1671,6 +1672,48 @@ def extract_order_com_menu(html, text=''):
 
 
 # Seeded contact for venues whose owned domain was hijacked / offline.
+_STATIC_MENU_DIR = Path(__file__).resolve().parent.parent / 'config' / 'static-menus'
+
+
+def load_static_menu(slug):
+    path = _STATIC_MENU_DIR / f'{slug}.json'
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f'[!] Failed to load static menu {slug}: {exc}', file=sys.stderr)
+        return []
+    if not isinstance(data, list):
+        return []
+    sections = []
+    for section in data:
+        if not isinstance(section, dict):
+            continue
+        cat = str(section.get('category') or '').strip()
+        items = []
+        for item in section.get('items') or []:
+            if not isinstance(item, dict):
+                continue
+            name = clean_menu_item_name(item.get('name') or '') or str(item.get('name') or '').strip()
+            price = normalize_price(item.get('price') or '')
+            if not name:
+                continue
+            items.append({
+                'name': name,
+                'price': price,
+                'desc': sanitize_copy(item.get('desc') or '')[:240],
+                'image': '',
+            })
+        if cat and items:
+            sections.append({
+                'category': cat,
+                'desc': sanitize_copy(section.get('desc') or '')[:240],
+                'items': items,
+            })
+    return sections
+
+
 KNOWN_VENUE_SEEDS = (
     {
         'match': re.compile(
@@ -1678,6 +1721,7 @@ KNOWN_VENUE_SEEDS = (
             r'the[\s-]*fishery[\s-]*2|'
             r'places\.singleplatform\.com/the-fishery|'
             r'3645[\s-]*byron[\s-]*center|'
+            r'menus?\s+for\s+the[\s-]+fishery|'
             r'\bthe[\s-]+fishery\b',
             re.I,
         ),
@@ -1686,18 +1730,22 @@ KNOWN_VENUE_SEEDS = (
         'address': '3645 Byron Center Ave SW, Wyoming, MI 49519',
         'hours': 'Tue–Fri 12:00 PM – 8:00 PM; Sat 4:00 PM – 8:00 PM; Closed Sun–Mon',
         'usp': (
-            'Lake perch, smelt, walleye, and shrimp — lunch baskets and fish dinners '
+            'Lake perch, smelt, walleye, and catfish — lunch baskets and fish dinners '
             'fried to order on Byron Center Ave in Wyoming, MI.'
         ),
         'about': (
             'The Grand Rapids Fishery is a local seafood kitchen and market on Byron Center Ave SW '
             'in Wyoming, Michigan. Guests come for generous lunch baskets and fish dinners — '
-            'lake perch, smelt, walleye, shrimp, and more — with sides and sauces made to order.'
+            'smelt, ocean perch, walleye, catfish, and clam strips — with sides and sauces made to order.'
         ),
         'niche_hint': 'seafood',
-        # Only apply the loose "the fishery" name match when identity lines up.
+        'static_menu_slug': 'grand-rapids-fishery',
         'require_any': (
-            re.compile(r'3645|byron\s*center|wyoming|49519|531-?5590|singleplatform|grand[\s-]*rapids', re.I),
+            re.compile(
+                r'3645|byron\s*center|wyoming|49519|531-?5590|singleplatform|'
+                r'grand[\s-]*rapids|menus?\s+for\s+the[\s-]+fishery',
+                re.I,
+            ),
         ),
     },
 )
@@ -1721,7 +1769,6 @@ def apply_known_venue_seed(entities, target_url='', business_hint=''):
             if seed.get(key):
                 contact[key] = seed[key]
         entities['contact'] = contact
-        # Always pin known-venue copy — aggregator/Gemini blurbs are worse.
         if seed.get('usp'):
             entities['usp'] = seed['usp']
         if seed.get('about'):
@@ -1732,6 +1779,18 @@ def apply_known_venue_seed(entities, target_url='', business_hint=''):
             }
         entities['_known_venue'] = seed['name']
         entities['_niche_hint'] = seed.get('niche_hint') or ''
+        slug = seed.get('static_menu_slug') or ''
+        if slug:
+            static_menu = load_static_menu(slug)
+            if static_menu:
+                entities['menu'] = static_menu
+                entities['_static_menu'] = True
+                entities['_static_menu_slug'] = slug
+                print(
+                    f"[*] Locked static menu ({slug}): "
+                    f"{sum(len(s.get('items') or []) for s in static_menu)} items",
+                    file=sys.stderr,
+                )
         print(f"[*] Applied known venue seed: {seed['name']}", file=sys.stderr)
         break
     return entities
@@ -1739,6 +1798,8 @@ def apply_known_venue_seed(entities, target_url='', business_hint=''):
 
 def purge_cuisine_conflicting_menu_items(entities):
     """Hard-drop invented dishes that clash with the venue's cuisine family."""
+    if entities.get('_static_menu'):
+        return entities
     signals = menu_cuisine_signals(entities)
     if 'seafood' not in signals:
         return entities
@@ -2757,7 +2818,10 @@ def should_research_extra_menu_items(entities, menu_price_source=''):
     """
     Research (Tavily/Gemini) must not invent dishes when a directory/HTML scrape
     already produced a solid priced menu. Ordering-app locks already skip this.
+    Static curated menus never research.
     """
+    if entities.get('_static_menu') or menu_price_source == 'static':
+        return False
     if menu_price_source == 'ordering_app':
         return False
     if menu_is_substantial(entities):
@@ -5914,6 +5978,13 @@ def main():
     palette = build_palette(niche_key, brand_colors)
     entities = extract_entities(html, domain, markdown, base_url=target_url)
     entities = apply_listing_profile(entities, html, markdown, target_url)
+    entities = apply_known_venue_seed(entities, target_url, business_hint)
+    if entities.get('_known_venue'):
+        entities['name'] = entities['_known_venue']
+    static_menu_locked = bool(entities.get('_static_menu'))
+    if static_menu_locked:
+        menu_price_source = 'static'
+        print('[*] Static menu lock — skipping scraped/research menu merges', file=sys.stderr)
     directory_host = site_intel.is_directory_listing_host(domain)
     ordering_platform = site_intel.is_ordering_platform_host(domain)
     if directory_host:
@@ -6001,16 +6072,20 @@ def main():
         facts = entities.get('venue_facts') or {}
         if facts.get('source_url'):
             menu_urls = list(dict.fromkeys(
-                menu_urls + [facts['source_url']],
+                [facts['source_url']] + menu_urls,
             ))[:24]
+        if static_menu_locked:
+            menu_urls = []
+            print('[*] Static menu lock — skipping ordering/brochure menu crawls', file=sys.stderr)
 
         # Ordering SPAs (OrderCounter, Toast shells, etc.) serve an empty page
         # until an XHR runs — and sometimes until a location is chosen. Hit that
         # path before mirror/search fallbacks, or we ship yesterday's Weebly prices.
-        menu_price_source = ''
+        if not static_menu_locked:
+            menu_price_source = ''
         ordering_locations = []
-        ordering_links = discover_ordering_links(html, target_url)
-        ordering_candidates = list(dict.fromkeys(
+        ordering_links = [] if static_menu_locked else discover_ordering_links(html, target_url)
+        ordering_candidates = [] if static_menu_locked else list(dict.fromkeys(
             ([target_url] if not directory_host else [])
             + ordering_links
             + [u for u in menu_urls if site_intel.is_ordering_platform_host(
@@ -6085,7 +6160,13 @@ def main():
             extract_menu_from_text(markdown),
             order_flat,
         )
-        if menu_price_source == 'ordering_app':
+        if static_menu_locked:
+            # Re-pin curated menu after any incidental scrape noise.
+            slug = entities.get('_static_menu_slug') or ''
+            if slug:
+                entities['menu'] = load_static_menu(slug) or entities.get('menu') or []
+            menu_price_source = 'static'
+        elif menu_price_source == 'ordering_app':
             # Keep live prices from the ordering SPA; brochure pages still supply
             # descriptions, category art, and guest-facing copy.
             product_images = extract_product_image_map(menu_html_blob, markdown)
@@ -6301,7 +6382,7 @@ def main():
         )
         gaps = extraction_gaps(entities, niche['hero']['subheadline'])
 
-        if menu_price_source != 'ordering_app' and count_menu_items(entities, valid_only=True) < 8:
+        if menu_price_source != 'ordering_app' and not static_menu_locked and count_menu_items(entities, valid_only=True) < 8:
             story_items = extract_menu_from_about_paragraphs(entities.get('about_story') or {})
             if story_items:
                 flat_existing = []
@@ -6322,6 +6403,7 @@ def main():
 
         need_vision = (
             menu_price_source != 'ordering_app'
+            and not static_menu_locked
             and gemini_key
             and gaps['menu']
             and (
@@ -6762,6 +6844,10 @@ def main():
     if entities.get('_known_venue'):
         entities = apply_known_venue_seed(entities, target_url, business_hint)
         entities['name'] = entities.get('_known_venue') or entities.get('name')
+    if entities.get('_static_menu') and entities.get('_static_menu_slug'):
+        entities['menu'] = load_static_menu(entities['_static_menu_slug']) or entities.get('menu') or []
+        menu_price_source = 'static'
+        print('[*] Final static menu pin before Brand Bible write', file=sys.stderr)
 
     bible = {
         'niche': niche_key,

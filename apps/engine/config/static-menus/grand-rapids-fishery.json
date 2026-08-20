@@ -1,0 +1,43 @@
+[
+  {
+    "category": "Lunch Baskets",
+    "desc": "Includes fish, half fries or half rings, and small sauce.",
+    "items": [
+      { "name": "Smelt Lunch Basket", "price": "15.69", "desc": "" },
+      { "name": "Catfish Lunch Basket", "price": "16.89", "desc": "" },
+      { "name": "Ocean Perch Lunch Basket", "price": "18.19", "desc": "" },
+      { "name": "Walleye Lunch Basket", "price": "20.69", "desc": "" },
+      { "name": "Clam Strips Lunch Basket", "price": "14.39", "desc": "" }
+    ]
+  },
+  {
+    "category": "Fish Dinners",
+    "desc": "Includes 1/2 lb. fish, choice of fries/rings, choice of side, and sauce.",
+    "items": [
+      { "name": "Cod Dinner", "price": "16.89", "desc": "" },
+      { "name": "Smelt Dinner", "price": "18.19", "desc": "" },
+      { "name": "Catfish Dinner", "price": "19.39", "desc": "" }
+    ]
+  },
+  {
+    "category": "Fish By The Pound",
+    "desc": "",
+    "items": [
+      { "name": "Cod", "price": "10.69", "desc": "" },
+      { "name": "Smelt", "price": "11.89", "desc": "" },
+      { "name": "Ocean Perch", "price": "11.89", "desc": "" },
+      { "name": "Catfish", "price": "12.59", "desc": "" },
+      { "name": "Clam Strip", "price": "10.69", "desc": "" }
+    ]
+  },
+  {
+    "category": "Sides",
+    "desc": "",
+    "items": [
+      { "name": "Dinner Fries (1 Lb.)", "price": "3.79", "desc": "" },
+      { "name": "Beer Battered Onion Rings", "price": "3.79", "desc": "" },
+      { "name": "Hush Puppies", "price": "3.79", "desc": "" },
+      { "name": "Mozzarella Cheese Sticks", "price": "8.19", "desc": "" }
+    ]
+  }
+]

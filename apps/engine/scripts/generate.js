@@ -117,7 +117,46 @@ const nicheKey = resolveNicheKey(brandData);
 const niche = NICHES[nicheKey];
 
 const entities = brandData.brand_entities || {};
-const contact = entities.contact || {};
+let contact = entities.contact || {};
+
+const FISHERY_STATIC_MENU = (() => {
+  try {
+    return JSON.parse(
+      fs.readFileSync(
+        path.join(ENGINE_ROOT, 'config', 'static-menus', 'grand-rapids-fishery.json'),
+        'utf8',
+      ),
+    );
+  } catch {
+    return null;
+  }
+})();
+
+const FISHERY_STATIC_USP =
+  'Lake perch, smelt, walleye, and catfish — lunch baskets and fish dinners fried to order on Byron Center Ave in Wyoming, MI.';
+
+function isFisheryVenueLock() {
+  const blob = [
+    entities._known_venue,
+    entities._static_menu_slug,
+    entities.name,
+    process.env.BUSINESS_NAME,
+    brandData.source_url,
+    brandData.requested_url,
+    brandData.target_url,
+    (entities.contact || {}).address,
+    (entities.contact || {}).phone,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    entities._static_menu === true ||
+    /grand[\s-]*rapids[\s-]*fishery|the[\s-]*fishery[\s-]*2|singleplatform\.com\/the-fishery|3645[\s-]*byron|menus?\s+for\s+the[\s-]+fishery/i.test(
+      blob,
+    )
+  );
+}
+
 function scrubConflictingMenuSections(sections, subtypeHint = '') {
   const blob = [
     subtypeHint,
@@ -150,10 +189,44 @@ function scrubConflictingMenuSections(sections, subtypeHint = '') {
     })
     .filter(Boolean);
 }
-const extractedMenu = scrubConflictingMenuSections(
-  brandData.menu || entities.menu || [],
-  entities._niche_hint || '',
-);
+
+const fisheryLocked = isFisheryVenueLock();
+if (fisheryLocked) {
+  entities._known_venue = entities._known_venue || 'The Grand Rapids Fishery';
+  entities._niche_hint = 'seafood';
+  entities._static_menu = true;
+  entities.name = 'The Grand Rapids Fishery';
+  entities.usp = FISHERY_STATIC_USP;
+  entities.about_story = {
+    lead:
+      'The Grand Rapids Fishery is a local seafood kitchen and market on Byron Center Ave SW in Wyoming, Michigan.',
+    paragraphs: [
+      'Guests come for generous lunch baskets and fish dinners — smelt, ocean perch, walleye, catfish, and clam strips — with sides and sauces made to order.',
+    ],
+    highlights: ['Seafood lunch baskets', 'Fish dinners', 'Fish by the pound'],
+  };
+  const c = entities.contact || {};
+  entities.contact = {
+    ...c,
+    phone: c.phone || '(616) 531-5590',
+    address: c.address || '3645 Byron Center Ave SW, Wyoming, MI 49519',
+    hours:
+      c.hours ||
+      'Tue–Fri 12:00 PM – 8:00 PM; Sat 4:00 PM – 8:00 PM; Closed Sun–Mon',
+  };
+  contact = entities.contact;
+}
+
+const extractedMenu = fisheryLocked && Array.isArray(FISHERY_STATIC_MENU)
+  ? FISHERY_STATIC_MENU
+  : scrubConflictingMenuSections(
+      brandData.menu || entities.menu || [],
+      entities._niche_hint || '',
+    );
+if (fisheryLocked) {
+  brandData.menu = extractedMenu;
+  entities.menu = extractedMenu;
+}
 const extractedImages = (entities.images || []).filter(Boolean);
 const productImages = (entities.product_images || []).filter(Boolean);
 const allSourceImages = [...extractedImages, ...productImages].filter(
@@ -245,12 +318,14 @@ function detectBrandSubtypeEarly(name, uspText, services, menuSections = []) {
   return detectVenueSubtype(blob);
 }
 
-const subtypeEarly = detectBrandSubtypeEarly(
-  process.env.BUSINESS_NAME || entities.name || '',
-  `${entities.usp || ''} ${aboutStory.lead || ''} ${(aboutStory.paragraphs || []).join(' ')}`,
-  entities.services,
-  extractedMenu,
-);
+const subtypeEarly = fisheryLocked
+  ? 'seafood'
+  : detectBrandSubtypeEarly(
+      process.env.BUSINESS_NAME || entities.name || '',
+      `${entities.usp || ''} ${aboutStory.lead || ''} ${(aboutStory.paragraphs || []).join(' ')}`,
+      entities.services,
+      extractedMenu,
+    );
 // Per-venue theme. Confident brand colors from the source win; otherwise the
 // palette engine picks a cuisine-appropriate mood by seed + hue rotation so
 // same-cuisine venues don't collapse to one hardcoded fallback color.
@@ -284,11 +359,15 @@ let palette = {
 };
 
 const businessName = (() => {
-  const raw = (
+  if (fisheryLocked || entities._known_venue) {
+    return entities._known_venue || 'The Grand Rapids Fishery';
+  }
+  let raw = (
     entities.name ||
     process.env.BUSINESS_NAME ||
     niche.label
   ).trim();
+  raw = raw.replace(/^(?:online\s+)?menus?\s+for\s+/i, '').trim();
   // Last-line defense: marketplace chrome must never become the hero brand.
   if (
     /^(delivery|order|orders|order\.com|takeout|pickup|online ordering)$/i.test(
@@ -308,11 +387,15 @@ const businessName = (() => {
     }
     return niche.label;
   }
-  return raw;
+  return raw || niche.label;
 })();
 const extractedUsp = isSourceCodeCopy(entities.usp) ? '' : entities.usp;
-const usp = (process.env.USP || extractedUsp || niche.hero.subheadline).trim();
-const isGenericUsp = usp === niche.hero.subheadline;
+const usp = (
+  fisheryLocked
+    ? FISHERY_STATIC_USP
+    : process.env.USP || extractedUsp || niche.hero.subheadline
+).trim();
+const isGenericUsp = !fisheryLocked && usp === niche.hero.subheadline;
 
 function sanitizeCopy(text) {
   let t = String(text || '').trim();
@@ -606,13 +689,20 @@ function ensureContentPlan() {
 
 let displayUsp = '';
 function refreshDisplayUsp() {
+  if (fisheryLocked) {
+    displayUsp = FISHERY_STATIC_USP;
+    return displayUsp;
+  }
   ensureContentPlan();
   const planned = contentPlan.heroLead;
   // The niche default is a placeholder, not this venue's copy. When the planner
   // falls back to it, the subtype-aware line in buildDisplayUsp is more honest.
   const usable =
     planned && !isJunkCopy(planned) && !isNicheDefaultCopy(planned);
-  displayUsp = usable ? planned : buildDisplayUsp(siteConfig.subtype);
+  const subtype =
+    siteConfig.subtype ||
+    (/fishery|seafood|perch|walleye|smelt/i.test(businessName) ? 'seafood' : '');
+  displayUsp = usable ? planned : buildDisplayUsp(subtype);
   return displayUsp;
 }
 const contactEmail = (process.env.CONTACT_EMAIL || contact.email || '').trim();
@@ -639,7 +729,7 @@ function detectBrandSubtype() {
 }
 
 const siteConfig = (() => {
-  const subtype = detectBrandSubtype();
+  const subtype = fisheryLocked ? 'seafood' : detectBrandSubtype();
   const profiles = niche.subtype_profiles || {};
   const profile = subtype && profiles[subtype] ? profiles[subtype] : {};
   return {
@@ -1446,6 +1536,26 @@ function getOrganizedMenu() {
   _organizedMenu = organizeMenuSections(rawSections, {
     subtype: siteConfig.subtype,
   });
+  // Hard stop duplicate rows that can make the menu page feel like it loops.
+  const seen = new Set();
+  _organizedMenu = {
+    ..._organizedMenu,
+    categories: _organizedMenu.categories.map((section) => {
+      const items = [];
+      for (const item of section.items || []) {
+        const key = `${String(item.name || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '')}|${item.price || ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push(item);
+      }
+      return { ...section, items };
+    }).filter((s) => s.items.length > 0),
+  };
+  _organizedMenu.allItems = _organizedMenu.categories.flatMap((s) => s.items);
+  _organizedMenu.itemCount = _organizedMenu.allItems.length;
+  _organizedMenu.categoryCount = _organizedMenu.categories.length;
   return _organizedMenu;
 }
 
@@ -3799,6 +3909,9 @@ function buildMenuPageCta() {
 }
 
 function menuBoardImages() {
+  // Curated static menus must not inject aggregator menu-board screenshots
+  // (they reappear between every category and look like a render loop).
+  if (fisheryLocked || entities._static_menu) return [];
   if (imagePlan) return imagePlan.getMenuBoards(8);
   return (entities.images || [])
     .map((u) => secureAssetUrl(normalizeShopifyImageUrl(u) || u))
