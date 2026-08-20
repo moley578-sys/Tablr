@@ -323,6 +323,7 @@ const SUBTYPE_LEAD_CATEGORY = {
   pizza: /pizza|pie/i,
   bbq: /bbq|brisket|smoke|rib|by the pound/i,
   brewery: /beer|taproom|on tap|draft/i,
+  pub: /drink|beer|cocktail|burger|entree/i,
 };
 
 function categoryRoleRank(category, subtype) {

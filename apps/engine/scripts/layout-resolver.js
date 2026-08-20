@@ -321,7 +321,8 @@ const SUBTYPE_LAYOUTS = {
   pizza: ['editorial', 'classic', 'bistro'],
   sushi: ['minimal', 'editorial', 'cinematic'],
   seafood: ['cinematic', 'classic', 'bistro'],
-    diner: ['bistro', 'editorial', 'classic', 'minimal'],
+  diner: ['bistro', 'editorial', 'classic', 'minimal'],
+  pub: ['editorial', 'classic', 'bistro', 'cinematic'],
   thai: ['bistro', 'editorial', 'classic'],
   indian: ['editorial', 'bistro', 'classic'],
   vietnamese: ['bistro', 'minimal', 'classic'],
@@ -616,6 +617,16 @@ function pickMenuSurface(preset, siteProfile, seed) {
 const PAGE_REGISTRY = {
   index: { id: 'index', title: 'Home', file: 'index.html', required: true },
   menu: { id: 'menu', title: 'Menu', file: 'menu.html', required: true },
+  drinks: {
+    id: 'drinks',
+    title: 'Drinks',
+    file: 'drinks.html',
+    required: false,
+    eligible: (p) =>
+      !!p.hasDrinkMenu &&
+      (p.drinkItemCount || 0) >= 4 &&
+      (p.menuItemCount || 0) >= 10,
+  },
   about: { id: 'about', title: 'About', file: 'about.html', required: true },
   catering: {
     id: 'catering',
@@ -702,6 +713,7 @@ const SUBTYPE_RECIPE_BIAS = {
   mexican: ['menu-block', 'commerce-forward', 'story-forward', 'place-forward', 'hybrid-taste'],
   coffee: ['story-forward', 'minimal', 'place-forward', 'commerce-forward', 'commerce-scroll'],
   brewery: ['story-forward', 'commerce-scroll', 'place-forward', 'minimal'],
+  pub: ['story-forward', 'place-forward', 'commerce-scroll', 'hybrid-taste'],
   bbq: ['commerce-scroll', 'story-forward', 'commerce-forward', 'place-forward'],
   bakery: ['place-forward', 'minimal', 'commerce-forward', 'story-forward'],
   pizza: ['commerce-forward', 'hybrid-taste', 'place-forward', 'commerce-scroll'],

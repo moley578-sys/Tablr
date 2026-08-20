@@ -15,6 +15,7 @@ import sys
 import os
 import re
 import json
+import time
 import gzip
 import base64
 import urllib.request
@@ -728,12 +729,34 @@ def title_case_words(text):
     return ' '.join(w.capitalize() for w in re.split(r'[\s_-]+', text) if w)
 
 
+def possessive_slug_title(part):
+    """chubbys → Chubby's when the rest of the domain is a venue type."""
+    raw = re.sub(r'[-_]+', ' ', (part or '')).strip()
+    if not raw:
+        return ''
+    lower = re.sub(r'[^a-z]', '', raw.lower())
+    if 4 <= len(lower) <= 18 and lower.endswith('s') and not lower.endswith(('ss', 'ers')):
+        return lower[:-1].capitalize() + "'s"
+    return title_case_words(raw)
+
+
 def humanize_domain(domain):
-    """Turn fused domains like donkeytaqueria into Donkey Taqueria."""
+    """Turn fused domains like donkeytaqueria / chubbysbarandgrill into names."""
     slug = re.sub(r'^www\.', '', domain).split('.')[0]
     if not slug:
         return ''
     lower = slug.lower()
+    tails = (
+        ('barandgrill', 'Bar & Grill'),
+        ('bargrill', 'Bar & Grill'),
+        ('pizzaandpub', 'Pizza & Pub'),
+        ('sportsbar', 'Sports Bar'),
+    )
+    for tail, label in tails:
+        if lower.endswith(tail) and len(lower) > len(tail) + 2:
+            prefix = slug[: len(slug) - len(tail)]
+            named = possessive_slug_title(prefix)
+            return f'{named} {label}'.strip()
     markers = [
         'taqueria', 'caporal', 'taco', 'tacos', 'cantina', 'burrito', 'mexican',
         'coffee', 'brewing', 'bakery', 'barbecue', 'bbq', 'roasters',
@@ -752,7 +775,9 @@ def humanize_domain(domain):
         after = slug[idx + len(marker):].strip('-_')
         parts = [p for p in [before, match, after] if p]
         if len(parts) >= 2:
-            return title_case_words(' '.join(parts))
+            head = possessive_slug_title(parts[0]) if len(parts[0]) <= 18 else title_case_words(parts[0])
+            rest = title_case_words(' '.join(parts[1:]))
+            return f'{head} {rest}'.strip()
     return title_case_words(slug.replace('-', ' '))
 
 
@@ -799,9 +824,48 @@ def fetch_tavily_search(query, api_key, max_results=5):
     try:
         with urllib.request.urlopen(req, timeout=25) as res:
             data = json.loads(res.read().decode('utf-8', errors='ignore'))
-    except Exception:
+    except Exception as exc:
+        print(f'[!] Tavily search error: {exc}', file=sys.stderr)
         return []
     return [row.get('url', '') for row in (data.get('results') or []) if row.get('url')]
+
+
+def fetch_tavily_search_rows(query, api_key, max_results=5, include_raw=False):
+    """Search plus snippet/raw text so menu parsers are not URL-only."""
+    api_key = (api_key or '').strip()
+    if not api_key or not query:
+        return []
+    payload = json.dumps({
+        'api_key': api_key,
+        'query': query,
+        'search_depth': 'basic',
+        'max_results': max_results,
+        'include_raw_content': bool(include_raw),
+    }).encode('utf-8')
+    req = urllib.request.Request(
+        'https://api.tavily.com/search',
+        data=payload,
+        headers={'Content-Type': 'application/json'},
+        method='POST',
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as res:
+            data = json.loads(res.read().decode('utf-8', errors='ignore'))
+    except Exception as exc:
+        print(f'[!] Tavily search error: {exc}', file=sys.stderr)
+        return []
+    rows = []
+    for row in data.get('results') or []:
+        url = (row.get('url') or '').strip()
+        if not url:
+            continue
+        rows.append({
+            'url': url,
+            'title': row.get('title') or '',
+            'content': row.get('content') or '',
+            'raw_content': row.get('raw_content') or '',
+        })
+    return rows
 
 
 AGGREGATOR_SKIP = (
@@ -812,15 +876,31 @@ AGGREGATOR_SKIP = (
     'ubereats.com', 'doordash.com', 'grubhub.com', 'menucollectors.com',
     'checkle.com', 'singleplatform.com',
 )
+SOCIAL_SKIP = (
+    'facebook.com', 'instagram.com', 'twitter.com', 'tiktok.com',
+    'yelp.com', 'tripadvisor.com', 'mapquest.com', 'nextdoor.com',
+)
+MENU_MIRROR_HOSTS = (
+    'allmenus.com', 'menupages.com', 'toasttab.com', 'ubereats.com',
+    'doordash.com', 'grubhub.com', 'menucollectors.com', 'checkle.com',
+    'singleplatform.com', 'hub.biz', 'hubbiz.com', 'order.online',
+    'clover.com', 'olo.com', 'popmenu.com', 'chownow.com',
+)
 
 
 def is_aggregator_url(url):
     lower = (url or '').lower()
     return any(x in lower for x in AGGREGATOR_SKIP)
+
+
+def is_menu_mirror_url(url):
+    lower = (url or '').lower()
+    return any(x in lower for x in MENU_MIRROR_HOSTS)
 MENU_SOURCE_OK = (
     'weebly.com', 'wixsite.com', 'square.site', 'ordercounter.com',
     'ubereats.com', 'doordash.com', 'grubhub.com', 'toasttab.com',
     'clover.com', 'popmenu.com', 'syncgr.com', 'chownow.com', 'olo.com',
+    'allmenus.com', 'menupages.com',
 )
 
 ORDERING_LINK_HOSTS = (
@@ -881,6 +961,7 @@ def discover_alternate_urls(target_url, domain, business_name, tavily_key=''):
     if tavily_key and biz:
         for query in (
             f'"{biz}" {market} menu prices',
+            f'site:allmenus.com "{biz}" {market}',
             f'{biz} tacos burrito menu {market}',
             f'site:toasttab.com "{biz}" {market}',
             f'site:ubereats.com "{biz}" {market} menu',
@@ -888,7 +969,7 @@ def discover_alternate_urls(target_url, domain, business_name, tavily_key=''):
         ):
             for found in fetch_tavily_search(query, tavily_key, max_results=4):
                 lower = found.lower()
-                if any(skip in lower for skip in AGGREGATOR_SKIP):
+                if any(skip in lower for skip in SOCIAL_SKIP):
                     continue
                 # Search engines happily return a *different* restaurant for a
                 # fuzzy name match. Without this gate we build one venue's site
@@ -896,7 +977,11 @@ def discover_alternate_urls(target_url, domain, business_name, tavily_key=''):
                 if not aggregator_page_matches_business(found, biz, '', domain):
                     print(f'[*] Rejecting alternate for identity mismatch: {found}', file=sys.stderr)
                     continue
-                if any(ok in lower for ok in MENU_SOURCE_OK) or '/menu' in lower:
+                if (
+                    is_menu_mirror_url(found)
+                    or any(ok in lower for ok in MENU_SOURCE_OK)
+                    or '/menu' in lower
+                ):
                     urls.append(found)
 
     seen = set()
@@ -1062,9 +1147,29 @@ def is_exterior_caption(caption):
 def business_slug_tokens(business_name):
     skip = {
         'tacos', 'taqueria', 'restaurant', 'coffee', 'company', 'the', 'and',
-        'grill', 'bar', 'cafe', 'shop', 'house',
+        'grill', 'bar', 'cafe', 'shop', 'house', 'kitchen', 'diner', 'food',
+        'eatery', 'bistro', 'bakery',
     }
     return [t for t in re.findall(r'[a-z0-9]{3,}', (business_name or '').lower()) if t not in skip]
+
+
+def slug_token_in_path(token, path, path_flat):
+    """Match listing slugs that drop apostrophes (Shelley's → shellies)."""
+    token = (token or '').lower()
+    if len(token) < 3:
+        return False
+    variants = {token, token + 's'}
+    if token.endswith('s') and len(token) > 3:
+        variants.add(token[:-1])
+    if token.endswith('ey') and len(token) >= 5:
+        variants.add(token[:-2] + 'ies')
+    if token.endswith('ies') and len(token) > 4:
+        variants.add(token[:-3] + 'y')
+        variants.add(token[:-3] + 'ey')
+    for variant in variants:
+        if len(variant) >= 3 and (variant in path or variant in path_flat):
+            return True
+    return False
 
 
 def aggregator_page_matches_business(page_url, business_name='', address='', domain=''):
@@ -1085,25 +1190,23 @@ def aggregator_page_matches_business(page_url, business_name='', address='', dom
     if not tokens:
         return True
     path_flat = path.replace('-', '').replace('_', '')
-    hits = sum(1 for t in tokens if t in path or t in path_flat)
+    hits = sum(1 for t in tokens if slug_token_in_path(t, path, path_flat))
     if hits == 0:
         return False
     addr = (address or '').lower()
     if addr:
-        street = re.search(r'(\d{1,5})\s+(\d{1,2})?(?:st|street|ave|avenue|rd|road|blvd|drive|dr)', addr, re.I)
-        if street:
-            num = street.group(1)
-            ord_ = street.group(2) or ''
-            if num and num not in path and f'{num}{ord_}' not in path_flat:
-                if 'wyoming' in addr and 'wyoming' not in path and '28th' not in path:
-                    return False
-        if 'wyoming' in addr and 'wyoming' not in path and '28th' not in path and '49519' not in path:
-            if hits < len(tokens):
+        loc = re.search(r'([a-z][a-z .]+),\s*([a-z]{2})\b', addr)
+        if loc:
+            city = loc.group(1).strip().split()[-1]
+            state = loc.group(2)
+            city_ok = len(city) < 4 or city in path or city in path_flat
+            state_ok = f'/{state}/' in path or f'-{state}-' in path
+            if not city_ok and not state_ok:
                 return False
         if re.search(r',\s*ca\b|california|san jose,\s*ca', addr) and 'california' in path:
             return False
     dom = (domain or '').split('.')[0].replace('-', '')
-    if dom and len(dom) > 4 and dom in path_flat:
+    if dom and len(dom) > 4 and slug_token_in_path(dom, path, path_flat):
         return True
     return hits >= min(2, len(tokens)) or len(tokens) == 1
 
@@ -1380,16 +1483,27 @@ def is_directory_menu_html(html):
     return False
 
 
-def resolve_business_name(entities, target_url, domain, niche_label):
+def resolve_business_name(entities, target_url, domain, niche_label, html='', text=''):
     """Prefer cleaned names; recover from listing slug before junk title segments."""
     raw = (entities.get('name') or '').strip()
     slug_name = site_intel.name_from_listing_slug(target_url)
     cleaned = site_intel.clean_business_name(raw, target_url, domain)
+    copyright_name = site_intel.clean_business_name(
+        site_intel.name_from_copyright(html or text),
+        target_url,
+        domain,
+    )
+    hinted = humanize_domain(domain)
+    if site_intel.name_looks_fused(cleaned or raw) and (copyright_name or hinted):
+        return copyright_name or hinted
     if cleaned and cleaned.lower() not in site_intel._JUNK_NAME_SLUGS:
+        if site_intel.name_looks_fused(cleaned) and hinted:
+            return hinted
         return cleaned
+    if copyright_name:
+        return copyright_name
     if slug_name:
         return slug_name
-    hinted = humanize_domain(domain)
     if hinted and hinted.lower() not in site_intel._JUNK_NAME_SLUGS:
         return hinted
     if (
@@ -1402,18 +1516,40 @@ def resolve_business_name(entities, target_url, domain, niche_label):
     return niche_label
 
 
-def fetch_menu_via_tavily_search(business_name, tavily_key, api_usage=None, market_hint='', source_domain=''):
+def _flatten_menu_blobs(*blobs):
+    merged = merge_menu_extractions(*[b for b in blobs if b])
+    flat = []
+    for section in merged:
+        cat = section.get('category', 'Menu')
+        for item in section.get('items', []):
+            clean_name = clean_menu_item_name(item.get('name', ''))
+            if not clean_name:
+                continue
+            flat.append({**item, 'name': clean_name, 'category': cat})
+    return flat
+
+
+def fetch_menu_via_tavily_search(
+    business_name,
+    tavily_key,
+    api_usage=None,
+    market_hint='',
+    source_domain='',
+    address='',
+):
     """When HTML/OCR menu extraction fails, pull structured menu text from aggregators."""
     api_usage = api_usage or {}
     api_key = (tavily_key or '').strip()
     biz = (business_name or '').strip()
     if not api_key or not biz or len(biz) < 3:
-        return {'items': [], 'contact': {}, 'images': []}
+        print('[!] Tavily menu search skipped — missing key or business name', file=sys.stderr)
+        return {'items': [], 'contact': {}, 'images': [], 'snippets': ''}
     market = market_hint or infer_market_hint(domain=source_domain)
     queries = [
         f'"{biz}" {market} menu prices',
-        f'"{biz}" {market} drinks menu',
+        f'"{biz}" {market} drinks lunch dinner menu',
         f'site:allmenus.com "{biz}" {market}',
+        f'site:allmenus.com {biz} {market} menu',
         f'site:toasttab.com "{biz}" {market}',
         f'site:grubhub.com "{biz}" {market} menu',
         f'site:doordash.com "{biz}" {market} menu',
@@ -1422,27 +1558,46 @@ def fetch_menu_via_tavily_search(business_name, tavily_key, api_usage=None, mark
     best_contact = {}
     best_images = []
     accumulated = []
+    snippets = []
     for query in queries:
-        for url in fetch_tavily_search(query, api_key, max_results=4):
-            if url in seen_urls:
+        print(f'[*] Tavily menu search: {query}', file=sys.stderr)
+        rows = fetch_tavily_search_rows(query, api_key, max_results=5, include_raw=True)
+        if not rows:
+            print('[!] Tavily menu search returned no URLs', file=sys.stderr)
+        for row in rows:
+            url = row.get('url') or ''
+            if not url or url in seen_urls:
                 continue
             seen_urls.add(url)
-            if not aggregator_page_matches_business(url, biz, '', source_domain):
+            if not is_menu_mirror_url(url) and '/menu' not in url.lower():
+                print(f'[*] Skipping non-menu search hit: {url}', file=sys.stderr)
                 continue
-            lower = url.lower()
-            if not any(x in lower for x in (
-                'grubhub', 'doordash', 'ubereats', 'menupages', 'allmenus',
-                'menucollectors', 'checkle', 'singleplatform', 'toasttab',
-                'order.online', 'ordering.', 'clover', 'olo.com', 'hub.biz',
-            )):
+            if not aggregator_page_matches_business(url, biz, address, source_domain):
+                print(f'[*] Skipping menu search hit (identity mismatch): {url}', file=sys.stderr)
                 continue
             try:
+                snippet = (row.get('raw_content') or row.get('content') or '')[:12000]
+                if snippet:
+                    snippets.append(snippet)
+                    api_usage['tavily'] = True
+                    accumulated = _flatten_menu_blobs(
+                        accumulated,
+                        extract_menu_from_text(snippet),
+                        extract_menu_from_html(snippet),
+                    )
                 print(f'[*] Tavily menu search — extracting {url}...', file=sys.stderr)
+                page_html = ''
+                try:
+                    page_html = fetch(url, timeout=14, max_bytes=700000)
+                except Exception as fetch_exc:
+                    print(f'[!] Direct menu page fetch failed ({url}): {fetch_exc}', file=sys.stderr)
                 media = fetch_tavily_extract_with_media(url, api_key)
                 text = media.get('text') or ''
                 if text:
                     api_usage['tavily'] = True
-                contact = extract_contact_from_text(text)
+                    snippets.append(text[:8000])
+                blob = f'{page_html}\n{text}\n{snippet}'
+                contact = extract_contact_from_text(blob)
                 if contact_matches_market(contact, market):
                     for key in ('phone', 'email', 'address', 'hours'):
                         if contact.get(key) and not best_contact.get(key):
@@ -1458,34 +1613,46 @@ def fetch_menu_via_tavily_search(business_name, tavily_key, api_usage=None, mark
                             else:
                                 best_contact[key] = contact[key]
                 img_urls = list(media.get('images') or [])
-                img_urls.extend(re.findall(r'https?://[^\s"\']+\.(?:jpg|jpeg|png|webp)(?:\?[^\s"\']*)?', text, re.I))
+                img_urls.extend(re.findall(r'https?://[^\s"\']+\.(?:jpg|jpeg|png|webp)(?:\?[^\s"\']*)?', blob, re.I))
                 for img in img_urls[:8]:
                     if is_image_url(img) and 'logo' not in img.lower() and (is_food_photo_url(img) or not is_menu_board_image(img)):
                         best_images.append(normalize_image_url(img) or img)
-                items = extract_menu_from_text(text)
-                html_items = extract_menu_from_html(text)
-                merged = merge_menu_extractions([], items, html_items)
-                flat = []
-                for section in merged:
-                    for item in section.get('items', []):
-                        clean_name = clean_menu_item_name(item.get('name', ''))
-                        if not clean_name:
-                            continue
-                        flat.append({**item, 'name': clean_name, 'category': section.get('category', 'Menu')})
-                if flat:
-                    merged_sections = merge_menu_extractions(accumulated, flat)
-                    accumulated = []
-                    for section in merged_sections:
-                        cat = section.get('category', 'Menu')
-                        for item in section.get('items', []):
-                            accumulated.append({**item, 'category': cat})
-                if len(accumulated) >= 6:
-                    return {'items': accumulated, 'contact': best_contact, 'images': best_images}
+                accumulated = _flatten_menu_blobs(
+                    accumulated,
+                    extract_menu_from_text(blob),
+                    extract_menu_from_html(page_html or blob),
+                )
+                print(
+                    f'[*] Tavily menu search — {len(accumulated)} priced items after {url}',
+                    file=sys.stderr,
+                )
+                if len(accumulated) >= 8:
+                    return {
+                        'items': accumulated,
+                        'contact': best_contact,
+                        'images': best_images,
+                        'snippets': '\n'.join(snippets)[:12000],
+                    }
             except Exception as exc:
                 print(f'[!] Tavily menu extract failed ({url}): {exc}', file=sys.stderr)
+    snippet_blob = '\n'.join(snippets)[:12000]
     if len(accumulated) >= 4:
-        return {'items': accumulated, 'contact': best_contact, 'images': best_images}
-    return {'items': [], 'contact': best_contact, 'images': best_images}
+        return {
+            'items': accumulated,
+            'contact': best_contact,
+            'images': best_images,
+            'snippets': snippet_blob,
+        }
+    print(
+        f'[!] Tavily menu search found {len(accumulated)} usable items (need 4+)',
+        file=sys.stderr,
+    )
+    return {
+        'items': accumulated,
+        'contact': best_contact,
+        'images': best_images,
+        'snippets': snippet_blob,
+    }
 
 
 VENUE_IMAGE_HINTS = (
@@ -1967,7 +2134,7 @@ def fetch_gemini_copy(entities, api_key, niche_label):
     return fetch_gemini_brand_intel(entities, api_key, niche_label)
 
 
-def _call_gemini_json(body, api_key):
+def _call_gemini_json(body, api_key, deadline_seconds=90):
     env_model = os.environ.get('GEMINI_MODEL', '').strip()
     model_candidates = []
     if env_model and not re.match(r'gemini-2\.0', env_model):
@@ -1979,7 +2146,7 @@ def _call_gemini_json(body, api_key):
     ])
     seen_models = set()
     last_error = ''
-    gemini_deadline = time.monotonic() + 60
+    gemini_deadline = time.monotonic() + max(25, int(deadline_seconds or 90))
     for model in model_candidates:
         if not model or model in seen_models:
             continue
@@ -2011,11 +2178,8 @@ def _call_gemini_json(body, api_key):
                 if err.code in (401, 403):
                     return {}
                 continue
-            text = (
-                ((data.get('candidates') or [{}])[0].get('content') or {})
-                .get('parts', [{}])[0]
-                .get('text', '')
-            )
+            parts = ((data.get('candidates') or [{}])[0].get('content') or {}).get('parts') or []
+            text = '\n'.join(str(part.get('text') or '') for part in parts if isinstance(part, dict))
             match = re.search(r'\{[\s\S]*\}', text)
             if not match:
                 continue
@@ -2028,10 +2192,11 @@ def _call_gemini_json(body, api_key):
     return {}
 
 
-def fetch_gemini_menu_research(entities, api_key, target_url=''):
+def fetch_gemini_menu_research(entities, api_key, target_url='', source_snippets=''):
     """Ask Gemini for additional items publicly listed for THIS venue only."""
     api_key = (api_key or '').strip()
     if not api_key:
+        print('[!] Gemini menu research skipped — no GEMINI_API_KEY', file=sys.stderr)
         return []
     contact = entities.get('contact') or {}
     known = []
@@ -2047,6 +2212,8 @@ def fetch_gemini_menu_research(entities, api_key, target_url=''):
                 })
             if len(known) >= 40:
                 break
+        if len(known) >= 40:
+            break
     facts = {
         'name': entities.get('name', ''),
         'url': target_url,
@@ -2058,40 +2225,60 @@ def fetch_gemini_menu_research(entities, api_key, target_url=''):
     }
     if not facts['name'] or len(facts['name']) < 3:
         return []
+    snippet = sanitize_copy((source_snippets or '')[:8000])
     prompt = (
-        'You research a specific restaurant menu from public listings.\n'
-        'Use ONLY items that belong to THIS named restaurant at THIS address.\n'
-        'Never invent generic diner/taqueria filler. If you are not confident, omit the item.\n'
-        'Never mention Hubbiz, allmenus, Grubhub, Yelp, or other directories in names.\n'
-        f'Facts: {json.dumps(facts, ensure_ascii=False)}\n\n'
-        'Return extra dishes, drinks, sides, and lunch/dinner items that are missing from known_items.\n'
+        'Research the public menu for this exact restaurant (name + address).\n'
+        'Use Google/web listings such as Allmenus, Toast, Grubhub, DoorDash, or the venue site.\n'
+        'Listing pages often show only a slice (e.g. breakfast). Complete drinks, sides, lunch, and dinner.\n'
+        'Use ONLY items you can attribute to THIS restaurant. Do not invent filler dishes.\n'
+        'Never mention Hubbiz, allmenus, Grubhub, Yelp, or other directories in names or descriptions.\n'
+        f'Facts: {json.dumps(facts, ensure_ascii=False)}\n'
+        f'Public listing excerpts:\n{snippet or "(none — search the live web)"}\n\n'
+        'Return extra dishes missing from known_items. Include a listed price whenever the source has one.\n'
         'Price as a number string like "3.50". Category like Breakfast, Drinks, Lunch, Sides.\n'
-        'confidence must be high or medium. Skip low-confidence guesses.\n'
+        'confidence must be high or medium.\n'
         'Respond JSON only: {"items":[{"name":"","price":"","category":"","desc":"","confidence":"high"}]}'
     )
-    body = json.dumps({
-        'contents': [{'parts': [{'text': prompt}]}],
-        'generationConfig': {'temperature': 0.15, 'maxOutputTokens': 4096},
-    }).encode('utf-8')
-    data = _call_gemini_json(body, api_key)
-    rows = data.get('items') if isinstance(data, dict) else None
-    if not isinstance(rows, list):
+
+    def _research_payload(use_search):
+        payload = {
+            'contents': [{'parts': [{'text': prompt}]}],
+            'generationConfig': {'temperature': 0.1, 'maxOutputTokens': 8192},
+        }
+        if use_search:
+            payload['tools'] = [{'google_search': {}}]
+        return json.dumps(payload).encode('utf-8')
+
+    data = _call_gemini_json(_research_payload(True), api_key, deadline_seconds=90)
+    if not data:
+        data = _call_gemini_json(_research_payload(False), api_key, deadline_seconds=90)
+    rows = []
+    if isinstance(data, dict):
+        raw_rows = data.get('items') or data.get('menu') or data.get('dishes')
+        if isinstance(raw_rows, list):
+            rows = raw_rows
+    if not rows:
+        print('[!] Gemini menu research returned no items', file=sys.stderr)
         return []
     known_names = {row['name'].lower() for row in known}
     out = []
+    skipped = 0
     for row in rows:
         if not isinstance(row, dict):
             continue
         confidence = str(row.get('confidence') or 'high').strip().lower()
-        if confidence not in ('high', 'medium'):
+        if confidence not in ('high', 'medium', ''):
+            skipped += 1
             continue
         name = clean_menu_item_name(row.get('name') or '')
         price = normalize_price(row.get('price') or '')
         category = strip_tags(row.get('category') or 'Menu')[:40] or 'Menu'
-        desc = sanitize_copy(row.get('desc') or '')[:200]
+        desc = sanitize_copy(row.get('desc') or row.get('description') or '')[:200]
         if not name or name.lower() in known_names:
+            skipped += 1
             continue
         if not is_valid_menu_item(name, price, category):
+            skipped += 1
             continue
         known_names.add(name.lower())
         out.append({
@@ -2101,8 +2288,12 @@ def fetch_gemini_menu_research(entities, api_key, target_url=''):
             'price': price,
             'image': '',
         })
-        if len(out) >= 40:
+        if len(out) >= 60:
             break
+    print(
+        f'[*] Gemini menu research parsed {len(out)} items ({skipped} skipped)',
+        file=sys.stderr,
+    )
     return out
 
 
@@ -2231,10 +2422,16 @@ def count_menu_items(entities, valid_only=True):
     total = 0
     for section in entities.get('menu', []):
         for item in section.get('items', []):
+            price = item.get('price', '')
+            desc = (item.get('desc') or '').strip()
+            require_price = True
+            if not normalize_price(price) and len(desc) >= 18:
+                require_price = False
             if not valid_only or is_valid_menu_item(
                 item.get('name', ''),
-                item.get('price', ''),
+                price,
                 section.get('category', ''),
+                require_price=require_price,
             ):
                 total += 1
     return total
@@ -2252,7 +2449,9 @@ def menu_looks_incomplete(entities):
     blob = f'{cats} {names}'
     has_breakfast = bool(re.search(r'breakfast|omelette|omelet|pancake|toast|hash', blob))
     has_drinks = bool(re.search(r'\b(?:drink|drinks|beverage|coffee|juice|soda|milkshake|tea)\b', blob))
-    has_lunch = bool(re.search(r'\b(?:lunch|burger|sandwich|dinner|entree|entrée|salad|wrap)\b', blob))
+    has_lunch = bool(re.search(r'\b(?:lunch|burger|dinner|entree|entrée|salad|wrap)\b', blob))
+    if re.search(r'\bsandwich', blob) and not re.search(r'breakfast\s+sandwich', blob):
+        has_lunch = True
     count = count_menu_items(entities, valid_only=True)
     if count < 8:
         return True
@@ -2478,6 +2677,8 @@ def is_plausible_hours(hours):
         return False
     if re.search(r'\b20\d{2}\s+\d{1,2}:\d{2}:\d{2}\b', hours):
         return False
+    if re.search(r'\$\d|\bwells?\b|\bhigh life\b|\bpbr\b|\bcalls?\b', lower):
+        return False
     if re.search(r'\b(?:mon|tue|wed|thu|fri|sat|sun)\b', hours, re.I):
         return True
     if re.search(r'\d{1,2}\s*(?:am|pm)\s*[–-]', hours, re.I):
@@ -2691,6 +2892,61 @@ def extract_contact_from_text(text):
             contact['address'] = sanitize_address(candidate)
             break
     return contact
+
+
+def extract_guest_experience(html, text=''):
+    """Happy hour, kitchen hours, and in-house entertainment from owned-site copy."""
+    blob = f'{strip_tags(html or "")}\n{text or ""}'
+    blob = re.sub(r'[ \t]+', ' ', blob)
+    facts = {}
+    window_m = re.search(
+        r'happy hour[^.!\n]{0,120}?(\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?\s*(?:[-–]|to)\s*\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?)',
+        blob,
+        re.I,
+    )
+    days_m = re.search(
+        r'happy hour[^.!\n]{0,160}?(monday through friday|weekdays|mon(?:day)?[\s–-]*fri(?:day)?)',
+        blob,
+        re.I,
+    )
+    specials = []
+    for m in re.finditer(
+        r'\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b\s+'
+        r'((?:\$\d[\w\s,&%/.-]{0,70}(?:bottles?|drafts?|wells?|calls?|pbr|high life|lite|select)[^\n]{0,40})+)',
+        blob,
+        re.I,
+    ):
+        offer = re.sub(r'\s+', ' ', m.group(2)).strip()[:160]
+        if offer:
+            specials.append({'day': m.group(1), 'offer': offer})
+    if window_m or specials:
+        facts['happy_hour'] = {
+            'window': (window_m.group(1).strip() if window_m else ''),
+            'days': (days_m.group(1).strip() if days_m else ''),
+            'specials': specials[:7],
+        }
+    kitchen_m = re.search(
+        r'kitchen closes at\s+(\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?))',
+        blob,
+        re.I,
+    )
+    if kitchen_m:
+        facts['kitchen_hours'] = f'Kitchen until {kitchen_m.group(1).strip()}'
+    takeout_m = re.search(r'takeout available ([^.!\n]{6,80})', blob, re.I)
+    if takeout_m:
+        facts['takeout_note'] = sanitize_copy(takeout_m.group(0))[:160]
+    amenities = []
+    for label, pat in (
+        ('TouchTunes', r'touchtunes'),
+        ('Big-screen TVs', r'big[- ]screen tvs?'),
+        ('Golden Tee', r'golden tee'),
+        ('Dine-in', r'open for dine[\s-]?in'),
+    ):
+        if re.search(pat, blob, re.I):
+            amenities.append(label)
+    if amenities:
+        facts['amenities'] = amenities
+    return facts
 
 
 def merge_contact(*sources):
@@ -2934,7 +3190,7 @@ def normalize_price(raw):
     return m.group(1) if m else ''
 
 
-def is_valid_menu_item(name, price='', category=''):
+def is_valid_menu_item(name, price='', category='', require_price=True):
     name = (name or '').strip()
     if len(name) < 3 or len(name) > 90:
         return False
@@ -2966,13 +3222,18 @@ def is_valid_menu_item(name, price='', category=''):
     if re.match(r'^!\[', name) or re.search(r'!\[image', name, re.I):
         return False
     try:
-        p = float(re.sub(r'[^\d.]', '', str(price) or '0'))
-        if p <= 0 or p > 5000:
-            return False
-        if p == 1.0 and 'gift' not in name.lower():
+        cleaned = re.sub(r'[^\d.]', '', str(price) or '')
+        p = float(cleaned) if cleaned else 0.0
+        if require_price:
+            if p <= 0 or p > 5000:
+                return False
+            if p == 1.0 and 'gift' not in name.lower():
+                return False
+        elif p > 5000:
             return False
     except ValueError:
-        return False
+        if require_price:
+            return False
     return True
 
 
@@ -3675,6 +3936,7 @@ def dedupe_menu_items(items):
 def group_menu_items(items):
     grouped = {}
     for item in items:
+        item = annotate_menu_ast_fields(item)
         cat = normalize_menu_category(item.get('name', ''), item.get('category') or 'Menu')
         row = {
             'name': item['name'],
@@ -3685,6 +3947,9 @@ def group_menu_items(items):
         if item.get('modifiers'):
             row['modifiers'] = item['modifiers']
             row['modifier_source'] = item.get('modifier_source') or 'ordering_app'
+        for field in ('daypart', 'dietary', 'size_variants', 'market_price'):
+            if item.get(field) not in (None, '', [], False):
+                row[field] = item[field]
         grouped.setdefault(cat, []).append(row)
     order = infer_menu_category_order(items)
     cats = sorted(grouped.keys(), key=lambda c: order.index(c) if c in order else len(order) + hash(c) % 50)
@@ -3800,6 +4065,78 @@ def extract_menu_from_jsonld(ld_items):
     return products
 
 
+_MENU_SECTION_HEADING = re.compile(
+    r'^(?:menu|entrees?|drinks?|beverages?|kids(?:\s+menu)?|burgers?.*|'
+    r'soups?(?:\s+and\s+salads?)?|salads?|munchies?.*|sides?|'
+    r"jose'?s?\s+alley|appetizers?|starters?|lunch|dinner|cocktails?|beer|wine|"
+    r'follow us|home|contact|careers|testimonials|we are open)$',
+    re.I,
+)
+_DISH_NAME_HINT = re.compile(
+    r'\b(?:steak|sirloin|chicken|shrimp|burger|pasta|cod|tilapia|sandwich|wrap|'
+    r'salad|soup|taco|nacho|wing|fries|pesto|teriyaki|smothered|ham steak|'
+    r'jumbo|beer battered|cajun|grilled|fried|combo)\b',
+    re.I,
+)
+
+
+def extract_menu_from_heading_blocks(html, default_category='Menu'):
+    """Owned-site menus that list dishes as headings plus a description, often without prices."""
+    if not html or is_directory_menu_html(html):
+        return []
+    cat = default_category
+    title_m = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
+    if title_m:
+        title = strip_tags(title_m.group(1)).split('|')[0].strip()
+        if title and _MENU_SECTION_HEADING.search(title.split('-')[0].strip()):
+            cat = title.split('-')[0].strip()
+    h1 = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.I | re.S)
+    if h1:
+        h1t = strip_tags(h1.group(1)).strip()
+        if h1t and len(h1t) < 40 and not re.search(r'open for dine|kick back', h1t, re.I):
+            if _MENU_SECTION_HEADING.search(h1t) or len(h1t.split()) <= 4:
+                cat = h1t
+    items = []
+    for m in re.finditer(r'<h([234])[^>]*>(.*?)</h\1>', html, re.I | re.S):
+        name = clean_menu_item_name(strip_tags(m.group(2)))
+        tail = html[m.end(): m.end() + 600]
+        next_h = re.search(r'<h[1-4]\b', tail, re.I)
+        if next_h:
+            tail = tail[:next_h.start()]
+        para = re.search(
+            r'<(?:p|div|span|font)[^>]*>(.*?)</(?:p|div|span|font)>',
+            tail,
+            re.I | re.S,
+        )
+        desc_raw = strip_tags(para.group(1) if para else tail)
+        desc = re.sub(r'\s+', ' ', desc_raw).strip()[:220]
+        if len(desc) < 12:
+            desc = ''
+        if not name or _MENU_SECTION_HEADING.search(name):
+            if name and _MENU_SECTION_HEADING.search(name):
+                cat = name
+            continue
+        if re.search(r'copyright|all rights|follow us|we.?re hiring', name, re.I):
+            continue
+        price_m = re.search(r'\$\s*(\d+(?:\.\d{2})?)', m.group(0))
+        price = normalize_price(price_m.group(1)) if price_m else ''
+        has_dish = bool(_DISH_NAME_HINT.search(name))
+        if not price and not has_dish and len(desc) < 18:
+            continue
+        if not is_valid_menu_item(name, price, cat, require_price=bool(price)):
+            continue
+        items.append({
+            'category': normalize_menu_category(name, cat),
+            'name': name,
+            'desc': desc,
+            'price': price,
+            'image': '',
+        })
+        if len(items) >= 80:
+            break
+    return items
+
+
 def extract_menu_from_html(html):
     if not html:
         return []
@@ -3889,6 +4226,10 @@ def extract_menu_from_html(html):
                     })
     except Exception:
         pass
+
+    heading_items = extract_menu_from_heading_blocks(html)
+    if heading_items:
+        items.extend(heading_items)
 
     if is_directory_menu_html(html):
         return dedupe_menu_items(items)
@@ -4214,6 +4555,93 @@ def discover_about_urls(base_url, html):
     return ordered[:8]
 
 
+_MENU_PATH_HINT = re.compile(
+    r'(?:menu|menus|food-menu|entree|entr[eé]e|drink|beverage|cocktail|beer|wine|'
+    r'burger|sandwich|wrap|kid|soup|salad|munchie|side|appetizer|starter|lunch|'
+    r'dinner|brunch|breakfast|special|happy|jose|munch|alley|pizza|taco|bbq|'
+    r'order|cater)',
+    re.I,
+)
+_SKIP_NAV_PATH = re.compile(
+    r'(?:login|sign-?in|cart|checkout|account|privacy|terms|wp-admin|cdn-cgi|'
+    r'careers?|job|apply|instagram|facebook|twitter|yelp|tripadvisor)',
+    re.I,
+)
+
+
+def discover_sitemap_urls(base_url, limit=20):
+    """Pull same-host paths from sitemap.xml when present."""
+    parsed = urlparse(base_url)
+    if not parsed.scheme or not parsed.netloc:
+        return []
+    origin = f'{parsed.scheme}://{parsed.netloc}'
+    found = []
+    for sitemap_path in ('/sitemap.xml', '/sitemap_index.xml', '/sitemap-pages.xml'):
+        try:
+            blob = fetch(origin + sitemap_path, timeout=8, max_bytes=200000)
+        except Exception:
+            continue
+        if not blob or '<url' not in blob.lower():
+            continue
+        for loc in re.findall(r'<loc>\s*([^<\s]+)\s*</loc>', blob, re.I):
+            loc = loc.strip()
+            host = urlparse(loc).netloc.lower().replace('www.', '')
+            if host and host != parsed.netloc.lower().replace('www.', ''):
+                continue
+            path = urlparse(loc).path or '/'
+            if _SKIP_NAV_PATH.search(path):
+                continue
+            if _MENU_PATH_HINT.search(path) or path.count('/') <= 2:
+                found.append(path.split('?')[0])
+            if len(found) >= limit:
+                break
+        if found:
+            break
+    return found[:limit]
+
+
+def discover_nav_menu_urls(base_url, html, limit=20):
+    """Walk header/nav/footer links for brochure category pages."""
+    if not html:
+        return []
+    parsed = urlparse(base_url)
+    origin = f'{parsed.scheme}://{parsed.netloc}'
+    own = (parsed.netloc or '').lower().replace('www.', '')
+    chunks = re.findall(
+        r'<(?:nav|header|footer|ul)[^>]{0,200}>([\s\S]{0,40000}?)</(?:nav|header|footer|ul)>',
+        html,
+        re.I,
+    )
+    if not chunks:
+        chunks = [html[:120000]]
+    found = []
+    seen = set()
+    for chunk in chunks:
+        for href in re.findall(r'href=["\']([^"\'#]+)["\']', chunk, re.I):
+            href = (href or '').strip()
+            if not href or href.startswith(('javascript:', 'mailto:', 'tel:')):
+                continue
+            full = urljoin(base_url, href)
+            if not full.startswith('http'):
+                continue
+            host = urlparse(full).netloc.lower().replace('www.', '')
+            if host != own:
+                continue
+            path = (urlparse(full).path or '/').split('?')[0]
+            if path in ('', '/') or _SKIP_NAV_PATH.search(path):
+                continue
+            if not _MENU_PATH_HINT.search(path) and path.count('/') > 2:
+                continue
+            key = path.rstrip('/').lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(path)
+            if len(found) >= limit:
+                return found
+    return found
+
+
 def discover_menu_urls(base_url, html, services=None):
     # Ordered priority — always try the canonical menu route before speculative
     # Shopify/collection guesses, otherwise a set slice of 6 can skip /menu entirely.
@@ -4225,6 +4653,9 @@ def discover_menu_urls(base_url, html, services=None):
         '/collections/all', '/order/menu', '/food', '/online-order', '/cafe-menu',
         '/made-to-order-menu', '/breakfast-menu', '/lunch-menu', '/dinner-menu',
         '/breakfast-lunch', '/eat', '/order-food',
+        '/entrees', '/drinks', '/kids-menu', '/kids', '/soups-and-salads',
+        '/munchies-and-sides', '/burgers-sandwiches-and-wraps', '/jose-s-alley',
+        '/appetizers', '/cocktails', '/beer', '/wine', '/happy-hour', '/specials',
     }
     parsed = urlparse(base_url)
     host = (parsed.netloc or '').lower()
@@ -4236,8 +4667,9 @@ def discover_menu_urls(base_url, html, services=None):
         slug = re.sub(r'[^a-z0-9]+', '-', svc.lower()).strip('-')
         if slug and len(slug) > 3:
             extras.add(f'/collections/{slug}')
+            extras.add(f'/{slug}')
     for href in re.findall(
-        r'href=["\']([^"\']*(?:/menu|/menus|/food-menu|/Menu|/order|/food)[^"\']*)["\']',
+        r'href=["\']([^"\']*(?:/menu|/menus|/food-menu|/Menu|/order|/food|/entree|/drink|/burger|/sandwich|/wrap|/kid|/soup|/salad|/munchie|/side|/jose|/cocktail|/beer|/wine|/happy)[^"\']*)["\']',
         html or '',
         re.I,
     ):
@@ -4247,6 +4679,11 @@ def discover_menu_urls(base_url, html, services=None):
             extras.add(href.split('?')[0].split('#')[0])
     for href in re.findall(r'href=["\'](/collections/[^"\']+)["\']', html or '', re.I):
         extras.add(href.split('?')[0])
+    for path in discover_nav_menu_urls(base_url, html):
+        extras.add(path)
+    for path in discover_sitemap_urls(base_url):
+        if _MENU_PATH_HINT.search(path):
+            extras.add(path)
 
     ordered = []
     seen = set()
@@ -4256,7 +4693,84 @@ def discover_menu_urls(base_url, html, services=None):
         seen.add(path)
         ordered.append(path)
     origin = f'{parsed.scheme}://{parsed.netloc}'
-    return [origin + p if p.startswith('/') else p for p in ordered[:8]]
+    return [origin + p if p.startswith('/') else p for p in ordered[:24]]
+
+
+def annotate_menu_ast_fields(item):
+    """Attach daypart / market_price / dietary hints without inventing dishes."""
+    row = dict(item or {})
+    name = str(row.get('name') or '')
+    desc = str(row.get('desc') or '')
+    cat = str(row.get('category') or '')
+    blob = f'{name} {desc} {cat}'.lower()
+    price_raw = str(row.get('price') or '')
+    if re.search(r'\b(?:mp|market(?:\s+price)?)\b', price_raw, re.I) or re.search(
+        r'\bmarket\s+price\b|\bprice\s+varies\b', blob
+    ):
+        row['market_price'] = True
+        if not normalize_price(price_raw):
+            row['price'] = ''
+    if not row.get('daypart'):
+        if re.search(r'\bbreakfast|brunch|morning\b', blob):
+            row['daypart'] = 'breakfast'
+        elif re.search(r'\blunch\b', blob):
+            row['daypart'] = 'lunch'
+        elif re.search(r'\bdinner|evening|supper\b', blob):
+            row['daypart'] = 'dinner'
+        elif re.search(r'\bhappy\s*hour|late\s*night\b', blob):
+            row['daypart'] = 'happy_hour'
+    dietary = list(row.get('dietary') or [])
+    for label, pat in (
+        ('vegetarian', r'\bvegetarian\b|\bveggie\b'),
+        ('vegan', r'\bvegan\b'),
+        ('gluten_free', r'\bgluten[\s-]?free\b|\bgf\b'),
+        ('spicy', r'\bspicy\b|\bhot\b|\bcajun\b'),
+    ):
+        if re.search(pat, blob) and label not in dietary:
+            dietary.append(label)
+    if dietary:
+        row['dietary'] = dietary[:6]
+    variants = row.get('size_variants')
+    if not variants:
+        sizes = re.findall(
+            r'\b((?:small|medium|large|sm|md|lg|regular|double)\s*[\/–-]?\s*\$?\d+(?:\.\d{2})?)',
+            f'{name} {desc}',
+            re.I,
+        )
+        if len(sizes) >= 2:
+            row['size_variants'] = [re.sub(r'\s+', ' ', s).strip()[:40] for s in sizes[:4]]
+    return row
+
+
+def enrich_menu_with_brochure_copy(priced_sections, brochure_sections):
+    """Shell fusion: keep ordering prices, pull descriptions from brochure HTML."""
+    brochure_by_key = {}
+    for section in brochure_sections or []:
+        cat = section.get('category') or 'Menu'
+        for item in section.get('items') or []:
+            key = re.sub(r'[^a-z0-9]', '', (item.get('name') or '').lower())
+            if key and key not in brochure_by_key:
+                brochure_by_key[key] = {**item, 'category': cat}
+    if not brochure_by_key:
+        return priced_sections
+    out = []
+    for section in priced_sections or []:
+        items = []
+        for item in section.get('items') or []:
+            row = annotate_menu_ast_fields(item)
+            key = re.sub(r'[^a-z0-9]', '', (row.get('name') or '').lower())
+            brochure = brochure_by_key.get(key)
+            if brochure:
+                if not (row.get('desc') or '').strip() and (brochure.get('desc') or '').strip():
+                    row['desc'] = brochure['desc']
+                if not row.get('image') and brochure.get('image'):
+                    row['image'] = brochure['image']
+                for field in ('daypart', 'dietary', 'size_variants', 'market_price'):
+                    if field not in row and brochure.get(field) is not None:
+                        row[field] = brochure[field]
+            items.append(row)
+        out.append({**section, 'items': items})
+    return out
 
 
 TAX_INCLUSIVE_RE = re.compile(
@@ -4770,6 +5284,12 @@ def extract_entities(html, domain='', supplemental_text='', base_url=''):
                 if candidates:
                     entities['name'] = max(candidates, key=brand_score)
 
+        copyright_name = site_intel.name_from_copyright(f'{html}\n{supplemental_text or ""}')
+        if copyright_name and (
+            not entities.get('name') or site_intel.name_looks_fused(entities.get('name') or '')
+        ):
+            entities['name'] = copyright_name
+
         m = (
             re.search(
                 r'<meta[^>]+name=["\']description["\'][^>]+content=["\'](.*?)["\']',
@@ -4798,6 +5318,14 @@ def extract_entities(html, domain='', supplemental_text='', base_url=''):
             extract_contact_from_ld(ld_items),
             extract_contact_from_text(combined_text),
         )
+        for item in ld_items:
+            if not isinstance(item, dict):
+                continue
+            ld_name = strip_tags(str(item.get('name') or '')).strip()
+            if 3 < len(ld_name) < 70 and not site_intel.name_looks_fused(ld_name):
+                if not entities.get('name') or site_intel.name_looks_fused(entities.get('name') or ''):
+                    entities['name'] = ld_name
+                break
         html_menu = extract_menu_from_html(html)
         md_menu = extract_menu_from_text(supplemental_text)
         entities['menu'] = merge_menu_extractions(html_menu, md_menu)
@@ -4871,6 +5399,11 @@ def main():
         or os.environ.get('GOOGLE_API_KEY')
         or ''
     ).strip()
+    print(
+        f'[*] Research keys — tavily={"yes" if tavily_key else "MISSING"} '
+        f'gemini={"yes" if gemini_key else "MISSING"}',
+        file=sys.stderr,
+    )
     api_usage = {
         'direct': False,
         'jina': False,
@@ -5083,7 +5616,7 @@ def main():
         if facts.get('source_url'):
             menu_urls = list(dict.fromkeys(
                 menu_urls + [facts['source_url']],
-            ))[:8]
+            ))[:24]
 
         # Ordering SPAs (OrderCounter, Toast shells, etc.) serve an empty page
         # until an XHR runs — and sometimes until a location is chosen. Hit that
@@ -5123,9 +5656,12 @@ def main():
             gaps = extraction_gaps(entities, niche['hero']['subheadline'])
             break
 
+        brochure_pages_fetched = 0
         for menu_url in menu_urls:
             if menu_url.rstrip('/') == target_url.rstrip('/'):
                 continue
+            if brochure_pages_fetched >= 14:
+                break
             extra = ''
             try:
                 print(f'[*] Fetching menu page {menu_url} (direct)...', file=sys.stderr)
@@ -5143,6 +5679,7 @@ def main():
                 except Exception as e:
                     print(f'[!] Menu Jina failed ({menu_url}): {e}', file=sys.stderr)
             if extra and len(extra) > 500:
+                brochure_pages_fetched += 1
                 menu_html_blob += '\n' + extra
                 extra_images = extract_images(extra, '', base_url=menu_url)
                 entities['images'] = prioritize_brand_images(
@@ -5152,15 +5689,21 @@ def main():
         for section in entities.get('menu', []):
             for item in section.get('items', []):
                 flat_existing.append({**item, 'category': section.get('category', 'Menu')})
+        brochure_menu = merge_menu_extractions(
+            extract_menu_from_html(menu_html_blob),
+            extract_menu_from_text(markdown),
+        )
         if menu_price_source == 'ordering_app':
-            # Keep the live priced menu; still attach any product photos we found.
+            # Keep live prices from the ordering SPA; brochure pages still supply
+            # descriptions, category art, and guest-facing copy.
             product_images = extract_product_image_map(menu_html_blob, markdown)
             entities['menu'] = attach_menu_images(entities['menu'], product_images)
+            entities['menu'] = enrich_menu_with_brochure_copy(entities['menu'], brochure_menu)
+            print('[*] Shell+ordering fusion — brochure copy merged onto priced menu', file=sys.stderr)
         else:
             entities['menu'] = merge_menu_extractions(
-                extract_menu_from_html(menu_html_blob),
+                brochure_menu,
                 flat_existing,
-                extract_menu_from_text(markdown),
             )
             product_images = extract_product_image_map(menu_html_blob, markdown)
             entities['menu'] = attach_menu_images(entities['menu'], product_images)
@@ -5185,8 +5728,7 @@ def main():
 
         # Tavily — single extract call when menu still thin (includes images for Shopify)
         if (
-            not directory_host
-            and gaps['menu']
+            gaps['menu']
             and menu_price_source != 'ordering_app'
             and tavily_key
             and not api_usage['tavily']
@@ -5224,8 +5766,7 @@ def main():
                     print(f'[!] Tavily extract error ({tavily_url}): {e}', file=sys.stderr)
 
         if (
-            not directory_host
-            and (
+            (
                 (gaps['menu'] and menu_price_source != 'ordering_app')
                 or not has_menu_board_images(entities.get('images'))
             )
@@ -5425,8 +5966,10 @@ def main():
                 api_usage,
                 market_hint=infer_market_hint(target_url, domain),
                 source_domain=domain,
+                address=(entities.get('contact') or {}).get('address') or '',
             )
             tavily_menu = tavily_result.get('items') or []
+            tavily_snippets = tavily_result.get('snippets') or ''
             if tavily_menu:
                 flat_menu = [
                     {**item, 'category': section.get('category', 'Menu')}
@@ -5435,11 +5978,19 @@ def main():
                 ]
                 entities['menu'] = merge_menu_extractions(flat_menu, tavily_menu)
                 gaps = extraction_gaps(entities, niche['hero']['subheadline'])
+                print(
+                    f'[✓] Tavily merged {len(tavily_menu)} researched menu items',
+                    file=sys.stderr,
+                )
             tavily_contact = tavily_result.get('contact') or {}
             market = infer_market_hint(target_url, domain)
             if tavily_contact and contact_matches_market(tavily_contact, market):
                 entities['contact'] = merge_contact(entities.get('contact', {}), tavily_contact)
             # Food photos come only from enrich_food_photos (location-scoped), not loose Tavily merge
+        else:
+            tavily_snippets = ''
+            if not tavily_key:
+                print('[!] Tavily menu research skipped — TAVILY_API_KEY is not set', file=sys.stderr)
 
         if (
             menu_price_source != 'ordering_app'
@@ -5449,7 +6000,7 @@ def main():
             try:
                 print('[*] Gemini — researching additional public menu items...', file=sys.stderr)
                 researched = fetch_gemini_menu_research(
-                    entities, gemini_key, target_url,
+                    entities, gemini_key, target_url, tavily_snippets,
                 )
                 if researched:
                     flat_menu = [
@@ -5465,6 +6016,28 @@ def main():
                     )
             except Exception as e:
                 print(f'[!] Gemini menu research error: {e}', file=sys.stderr)
+
+    ops = extract_guest_experience(html, markdown)
+    if ops:
+        facts = entities.get('venue_facts') or {}
+        facts.update({key: val for key, val in ops.items() if val})
+        entities['venue_facts'] = facts
+        contact = entities.get('contact') or {}
+        if not contact.get('hours') and (ops.get('kitchen_hours') or ops.get('happy_hour')):
+            bits = []
+            if ops.get('kitchen_hours'):
+                bits.append(ops['kitchen_hours'])
+            happy = ops.get('happy_hour') or {}
+            if happy.get('window'):
+                days = happy.get('days') or ''
+                bits.append(f"Happy hour {days} {happy['window']}".strip())
+            contact['hours'] = '; '.join(bits)[:240]
+            entities['contact'] = contact
+        print(
+            f"[*] Guest experience — happy_hour={'yes' if ops.get('happy_hour') else 'no'} "
+            f"amenities={len(ops.get('amenities') or [])}",
+            file=sys.stderr,
+        )
 
     entities = enrich_food_photos(
         entities,
@@ -5550,6 +6123,8 @@ def main():
         target_url,
         domain,
         niche['label'],
+        html=html,
+        text=markdown,
     )
     if (
         re.search(r'^\d{1,5}\s+[A-Za-z]', entities.get('name') or '')
@@ -5570,6 +6145,8 @@ def main():
                 target_url,
                 domain,
                 niche['label'],
+                html=html,
+                text=markdown,
             )
 
     if menu_language_conflicts_with_venue(entities.get('menu') or [], entities):
@@ -5710,7 +6287,9 @@ def main():
         entities,
         primary_domain_reached=primary_domain_reached,
     )
-    if site_meta.get('clean_business_name'):
+    if site_meta.get('clean_business_name') and not site_intel.name_looks_fused(
+        site_meta['clean_business_name']
+    ):
         entities['name'] = site_meta['clean_business_name']
     else:
         entities['name'] = resolve_business_name(
@@ -5718,6 +6297,8 @@ def main():
             target_url,
             domain,
             niche['label'],
+            html=html,
+            text=markdown,
         )
 
     bible = {

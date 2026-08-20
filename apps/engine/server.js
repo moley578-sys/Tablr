@@ -158,6 +158,7 @@ app.post('/api/pipeline/stage/:id', async (req, res) => {
       FIRECRAWL_API_KEY:
         req.body.firecrawl_key || process.env.FIRECRAWL_API_KEY || '',
       GEMINI_API_KEY: req.body.gemini_key || process.env.GEMINI_API_KEY || '',
+      TAVILY_API_KEY: req.body.tavily_key || process.env.TAVILY_API_KEY || '',
       GITHUB_TOKEN: req.body.github_token || process.env.GITHUB_TOKEN || '',
       GITHUB_REPO: req.body.github_repo || process.env.GITHUB_REPO || '',
     };
@@ -692,6 +693,12 @@ app.post('/api/remote-build', async (req, res) => {
       { status: 'scraping', stage: 'Reading your current site' },
     );
     const env = { ...process.env };
+    if (!String(env.TAVILY_API_KEY || '').trim()) {
+      console.warn('[remote-build] TAVILY_API_KEY is not set — menu research will skip Tavily');
+    }
+    if (!String(env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '').trim()) {
+      console.warn('[remote-build] GEMINI_API_KEY is not set — Gemini research will be skipped');
+    }
     const { stdout: extractOut } = await runScript(
       'python3',
       [path.join(ROOT, 'scripts/extract_brand.py'), url],

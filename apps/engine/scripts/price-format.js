@@ -13,7 +13,8 @@ function renderPrice(value, withCents = !Number.isInteger(value)) {
   return withCents ? `$${value.toFixed(2)}` : `$${value}`;
 }
 
-function formatPrice(raw) {
+function formatPrice(raw, opts = {}) {
+  if (opts && opts.marketPrice) return 'Market';
   const values = parsePriceTokens(raw);
   if (!values.length) return '';
   const low = Math.min(...values);

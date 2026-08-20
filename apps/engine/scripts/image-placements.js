@@ -56,6 +56,15 @@ const PLACEMENT_POLICIES = {
     allowBoardOnHero: false,
     allowIllustrativeFallback: true,
   },
+  pub: {
+    menuPools: ['product', 'food'],
+    heroPools: ['venue', 'food'],
+    aboutPools: ['venue', 'food'],
+    heroVisualPools: ['food', 'venue'],
+    allowBoardOnMenuItems: false,
+    allowBoardOnHero: false,
+    allowIllustrativeFallback: true,
+  },
   bbq: {
     menuPools: ['product', 'food'],
     heroPools: ['food', 'venue'],

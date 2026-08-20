@@ -232,6 +232,24 @@
             "intro": "Reach out about custom cakes, catering orders, or wholesale.",
             "form_placeholder": "Custom order, catering, or a question"
           }
+        },
+        "pub": {
+          "layout": "editorial",
+          "hero": {
+            "eyebrow": "Bar & Grill",
+            "primary_cta": "Find Us",
+            "secondary_cta": "View Menu"
+          },
+          "reservation": {
+            "heading": "Pull up a stool",
+            "subheading": "Dine in, grab a drink, or call ahead for a table. Kitchen stays open late.",
+            "cta": "Get Directions"
+          },
+          "menu_label": "Food & Drinks",
+          "contact": {
+            "intro": "Questions about the menu, happy hour, or a large party? Call the bar.",
+            "form_placeholder": "Hours, parties, or a question for the bar"
+          }
         }
       },
       "reservation": {

@@ -140,6 +140,11 @@ const CUISINE_BANKS = {
     focus: ['pies', 'slices', 'shareable plates'],
     voice: ['oven', 'dough', 'pie'],
   },
+  pub: {
+    nouns: ['bar food', 'grill classics', 'pub fare'],
+    focus: ['burgers', 'cold drinks', 'shareable plates'],
+    voice: ['bar', 'grill', 'happy hour'],
+  },
   default: {
     nouns: ['food', 'dishes made to order', 'kitchen classics'],
     focus: ['favorites', 'seasonal plates', 'daily specials'],

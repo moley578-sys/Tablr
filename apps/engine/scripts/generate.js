@@ -149,6 +149,54 @@ const brandIntel = entities.brand_intel || {};
 const imageRoles = entities.image_roles || {};
 const extractedPalette = brandData.palette || {};
 
+function detectVenueSubtype(blob) {
+  const t = String(blob || '').toLowerCase();
+  if (
+    /\bbar\s*&\s*grill\b|\bsports\s*bar\b|\btavern\b|\bgastropub\b|\bgrill\b.*\bhappy hour\b|\bhappy hour\b.*\bgrill\b/.test(
+      t,
+    )
+  ) {
+    return 'pub';
+  }
+  if (
+    /taqueria|taco|tacos|mexican|burrito|cantina|quesadilla|enchilada|caporal/.test(
+      t,
+    )
+  ) {
+    return 'mexican';
+  }
+  if (/sushi|sashimi|omakase|ramen|izakaya/.test(t)) return 'sushi';
+  if (/pho|banh mi|vietnamese/.test(t)) return 'vietnamese';
+  if (/thai|pad thai|tom yum/.test(t)) return 'thai';
+  if (/indian|tandoor|curry|masala/.test(t)) return 'indian';
+  if (/seafood|oyster|fish house|fishhouse/.test(t)) return 'seafood';
+  if (
+    /\bdiner\b|breakfast|pancake|brunch|omelet|omelette|gyro|biscuit|gravy/.test(
+      t,
+    ) &&
+    !/coffee|espresso/.test(t)
+  ) {
+    return 'diner';
+  }
+  if (
+    /coffee|roast|espresso|cafe|café|roasters/.test(t) &&
+    !/taco|taqueria|mexican/.test(t)
+  ) {
+    return 'coffee';
+  }
+  if (
+    /\bbrewery\b|\bbrewpub\b|taproom|\bbrewing company\b|\bbrewing co\b/.test(t)
+  ) {
+    return 'brewery';
+  }
+  if (/bbq|barbecue|smokehouse/.test(t)) return 'bbq';
+  if (/bakery|bake|pastry|bread/.test(t)) return 'bakery';
+  if (/pizza|pizzeria|trattoria/.test(t) && !/coffee|espresso/.test(t)) {
+    return 'pizza';
+  }
+  return null;
+}
+
 function detectBrandSubtypeEarly(name, uspText, services, menuSections = []) {
   const menuBlob = (menuSections || [])
     .flatMap((s) =>
@@ -158,46 +206,12 @@ function detectBrandSubtypeEarly(name, uspText, services, menuSections = []) {
     .toLowerCase();
   const blob =
     `${name} ${uspText} ${(services || []).join(' ')} ${menuBlob}`.toLowerCase();
-  if (
-    /taqueria|taco|tacos|mexican|burrito|cantina|quesadilla|enchilada|caporal/.test(
-      blob,
-    )
-  )
-    return 'mexican';
-  if (/sushi|sashimi|omakase|ramen|izakaya/.test(blob)) return 'sushi';
-  if (/pho|banh mi|vietnamese/.test(blob)) return 'vietnamese';
-  if (/thai|pad thai|tom yum/.test(blob)) return 'thai';
-  if (/indian|tandoor|curry|masala/.test(blob)) return 'indian';
-  if (/seafood|oyster|fish house|fishhouse/.test(blob)) return 'seafood';
-  if (
-    /\bdiner\b|breakfast|pancake|brunch|omelet|omelette|gyro|biscuit|gravy/.test(
-      blob,
-    ) &&
-    !/coffee|espresso/.test(blob)
-  ) {
-    return 'diner';
-  }
-  if (
-    /coffee|roast|espresso|cafe|café|roasters/.test(blob) &&
-    !/taco|taqueria|mexican/.test(blob)
-  )
-    return 'coffee';
-  if (
-    /\bbrewery\b|\bbrewpub\b|taproom|\bbrewing company\b|\bbrewing co\b/.test(
-      blob,
-    )
-  )
-    return 'brewery';
-  if (/bbq|barbecue|smokehouse/.test(blob)) return 'bbq';
-  if (/bakery|bake|pastry|bread/.test(blob)) return 'bakery';
-  if (/pizza|pizzeria|trattoria/.test(blob) && !/coffee|espresso/.test(blob))
-    return 'pizza';
-  return null;
+  return detectVenueSubtype(blob);
 }
 
 const subtypeEarly = detectBrandSubtypeEarly(
   process.env.BUSINESS_NAME || entities.name || '',
-  entities.usp || '',
+  `${entities.usp || ''} ${aboutStory.lead || ''} ${(aboutStory.paragraphs || []).join(' ')}`,
   entities.services,
   extractedMenu,
 );
@@ -462,6 +476,13 @@ function buildDisplayUsp(subtype) {
   if (subtype === 'coffee') {
     return `${businessName} pours specialty coffee with care${place} — from single-origin cups to the daily ritual of a well-made drink.`;
   }
+  if (subtype === 'pub') {
+    const amenities = (venueFacts.amenities || []).slice(0, 2);
+    const extra = amenities.length
+      ? ` ${amenities.join(' and ')} on site.`
+      : ' Cold drinks, a full kitchen, and a place to settle in after work.';
+    return `${businessName} is a neighborhood bar and grill${place}.${extra}`;
+  }
   return `${businessName} is a neighborhood kitchen${place} — dishes made to order with a clear point of view.`;
 }
 
@@ -543,41 +564,8 @@ const formspreeHash = (process.env.FORMSPREE_HASH || '').trim();
 
 function detectBrandSubtype() {
   const blob =
-    `${businessName} ${cleanUsp || usp} ${(entities.services || []).join(' ')}`.toLowerCase();
-  if (
-    /taqueria|taco|tacos|mexican|burrito|cantina|quesadilla|enchilada|caporal/.test(
-      blob,
-    )
-  )
-    return 'mexican';
-  if (/sushi|sashimi|omakase|ramen|izakaya/.test(blob)) return 'sushi';
-  if (/pho|banh mi|vietnamese/.test(blob)) return 'vietnamese';
-  if (/thai|pad thai|tom yum/.test(blob)) return 'thai';
-  if (/indian|tandoor|curry|masala/.test(blob)) return 'indian';
-  if (/seafood|oyster|fish house|fishhouse/.test(blob)) return 'seafood';
-  if (
-    /\bdiner\b|breakfast|pancake|brunch|omelet|omelette|gyro|biscuit|gravy/.test(
-      blob,
-    ) &&
-    !/coffee|espresso/.test(blob)
-  )
-    return 'diner';
-  if (
-    /coffee|roast|espresso|cafe|café|roasters/.test(blob) &&
-    !/taco|taqueria|mexican/.test(blob)
-  )
-    return 'coffee';
-  if (
-    /\bbrewery\b|\bbrewpub\b|taproom|\bbrewing company\b|\bbrewing co\b/.test(
-      blob,
-    )
-  )
-    return 'brewery';
-  if (/bbq|barbecue|smokehouse/.test(blob)) return 'bbq';
-  if (/bakery|bake|pastry|bread/.test(blob)) return 'bakery';
-  if (/pizza|pizzeria|trattoria/.test(blob) && !/coffee|espresso/.test(blob))
-    return 'pizza';
-  return null;
+    `${businessName} ${cleanUsp || usp} ${(entities.services || []).join(' ')} ${aboutStory.lead || ''} ${(aboutStory.paragraphs || []).join(' ')} ${JSON.stringify(venueFacts.happy_hour || {})} ${(venueFacts.amenities || []).join(' ')}`.toLowerCase();
+  return detectVenueSubtype(blob);
 }
 
 const siteConfig = (() => {
@@ -1319,7 +1307,11 @@ function isValidMenuItem(item) {
   if (/^!\[|!\[image/i.test(name)) return false;
   if (/usd\s*\$|cart\s*\(0\)/i.test(item.category || '')) return false;
   const price = priceValue(item.price);
-  if (!price || price <= 0 || price === 1) return false;
+  const desc = String(item.desc || '').trim();
+  if (item.market_price) return true;
+  if (price && (price <= 0 || price > 5000)) return false;
+  if (price === 1 && !/gift/i.test(name)) return false;
+  if ((!price || price <= 0) && desc.length < 18) return false;
   return true;
 }
 
@@ -1854,6 +1846,18 @@ function detectSiteProfile() {
       `${i.name || ''} ${i.category || ''}`,
     ),
   );
+  const drinkItems = items.filter((i) =>
+    /drink|beverage|beer|wine|cocktail|soda|coffee|tea|shake|margarita|well|draft|pint/i.test(
+      `${i.category || ''} ${i.name || ''}`,
+    ),
+  );
+  const foodItems = items.filter((i) => !drinkItems.includes(i));
+  const hasDrinkMenu =
+    drinkItems.length >= 4 &&
+    (siteConfig.subtype === 'pub' ||
+      siteConfig.subtype === 'brewery' ||
+      hasAlcohol ||
+      drinkItems.length >= 6);
 
   return {
     menuItemCount: items.length,
@@ -1894,6 +1898,9 @@ function detectSiteProfile() {
     hasReservations,
     hasRetail,
     hasAlcohol,
+    hasDrinkMenu,
+    drinkItemCount: drinkItems.length,
+    foodItemCount: foodItems.length,
     beverageLed: Boolean(menuConfidence.beverageLed),
     breakfastLed: /\b(breakfast|omelette|omelet|pancake|toast|hash brown)\b/.test(
       items.map((i) => `${i.name || ''} ${i.category || ''}`).join(' ').toLowerCase(),
@@ -1906,10 +1913,12 @@ function menuItemDataAttrs(item, imageOverride) {
     imageOverride !== undefined ? imageOverride : resolveMenuItemImage(item);
   const provenance = image ? menuItemImageProvenance(item) : '';
   const desc = itemDescription(item);
-  const displayPrice = formatPrice(item.price);
+  const displayPrice = item.market_price
+    ? 'Market'
+    : formatPrice(item.price);
   // Same parser as the displayed price, so the cart can never charge a number
   // the page does not show.
-  const price = cartPriceValue(item.price);
+  const price = item.market_price ? '' : cartPriceValue(item.price);
   const modifiers = item.modifiers || [];
   const defaultProtein = inferDefaultProteinChoice(item);
   const modAttr = modifiers.length
@@ -3377,6 +3386,27 @@ function buildContactSection() {
           <span class="visit-value">${esc(resolvedContact.hours)}</span>
         </div>`
       : '',
+    (venueFacts.happy_hour && (venueFacts.happy_hour.window || (venueFacts.happy_hour.specials || []).length))
+      ? `<div class="visit-row">
+          <span class="visit-label">Happy hour</span>
+          <span class="visit-value">${esc(
+            [
+              [venueFacts.happy_hour.days, venueFacts.happy_hour.window].filter(Boolean).join(' '),
+              ...(venueFacts.happy_hour.specials || [])
+                .slice(0, 3)
+                .map((row) => `${row.day}: ${row.offer}`),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          )}</span>
+        </div>`
+      : '',
+    (venueFacts.amenities || []).length
+      ? `<div class="visit-row">
+          <span class="visit-label">At the bar</span>
+          <span class="visit-value">${esc((venueFacts.amenities || []).join(' · '))}</span>
+        </div>`
+      : '',
     email
       ? `<div class="visit-row">
           <span class="visit-label">Email</span>
@@ -3472,6 +3502,78 @@ function reserveOwnedCopy() {
   }
 }
 
+function buildDrinksContent() {
+  const drinkSections = validMenuSections().filter((section) =>
+    /drink|beverage|beer|wine|cocktail|coffee|tea|happy/i.test(
+      section.category || '',
+    ),
+  );
+  const items =
+    drinkSections.flatMap((s) =>
+      (s.items || []).map((i) => ({ ...i, category: s.category })),
+    ) ||
+    flattenMenuItems().filter((i) =>
+      /drink|beverage|beer|wine|cocktail|soda|coffee|tea|shake|margarita|draft|pint/i.test(
+        `${i.category || ''} ${i.name || ''}`,
+      ),
+    );
+  if (items.length < 2) return buildMenuContent();
+  const byCat = {};
+  for (const item of items) {
+    const cat = item.category || 'Drinks';
+    if (!byCat[cat]) byCat[cat] = [];
+    byCat[cat].push(item);
+  }
+  const happy = venueFacts.happy_hour || {};
+  const happyBlock =
+    happy.window || (happy.specials || []).length
+      ? `
+<section class="section">
+  <div class="container">
+    ${ui.sectionHeader({
+      kicker: 'Specials',
+      title: 'Happy hour',
+      lede: [happy.days, happy.window].filter(Boolean).join(' · ') || 'Weekday drink specials.',
+      align: 'stack',
+    })}
+    ${(happy.specials || [])
+      .slice(0, 7)
+      .map(
+        (row) =>
+          `<p class="visit-value"><strong>${esc(row.day)}</strong> — ${esc(row.offer)}</p>`,
+      )
+      .join('')}
+  </div>
+</section>`
+      : '';
+  return `
+${happyBlock}
+<section class="section menu-main-block">
+  <div class="container">
+    ${ui.sectionHeader({
+      kicker: brandMetaLabel(),
+      title: 'Drinks',
+      lede:
+        siteConfig.subtype === 'pub'
+          ? 'Cold bottles, drafts, and wells from the bar.'
+          : `Drinks from ${businessName}.`,
+      align: 'stack',
+    })}
+    ${Object.entries(byCat)
+      .map(
+        ([cat, catItems]) => `
+      <div class="menu-section">
+        <div class="menu-section-head"><h3>${esc(cat)}</h3></div>
+        <div class="menu-card-grid">
+          ${catItems.map((item) => buildMenuCard(item, { teaser: itemListDescription(item) })).join('')}
+        </div>
+      </div>`,
+      )
+      .join('')}
+  </div>
+</section>`;
+}
+
 function buildPageDefinitions() {
   const plan =
     siteConfig.pagePlan ||
@@ -3491,6 +3593,12 @@ function buildPageDefinitions() {
         (contentPlan && contentPlan.menuIntro) ||
         `Explore the menu at ${businessName}.`,
       content: buildMenuContent() + buildMenuPageFooter(),
+    }),
+    drinks: () => ({
+      id: 'drinks',
+      title: 'Drinks',
+      description: `Drinks and happy hour at ${businessName}.`,
+      content: buildDrinksContent(),
     }),
     about: () => ({
       id: 'about',
@@ -4185,6 +4293,17 @@ function buildCateringPage() {
 <div id="catering-inquiry">${buildCateringInquiryForm(occasions)}</div>`;
 }
 
+function brandMetaLabel() {
+  if (siteConfig.subtype === 'pub') return 'Bar & Grill';
+  if (siteConfig.subtype === 'brewery') return 'Brewery';
+  if (siteConfig.subtype === 'diner') return 'Diner';
+  if (siteConfig.profile?.hero?.eyebrow) return siteConfig.profile.hero.eyebrow;
+  if (siteConfig.subtype && siteConfig.subtype !== 'default') {
+    return String(siteConfig.subtype).replace(/^\w/, (c) => c.toUpperCase());
+  }
+  return niche.label || 'Restaurant';
+}
+
 function buildDynamicNav(activeId) {
   const plan =
     siteConfig.pagePlan ||
@@ -4206,7 +4325,7 @@ function buildDynamicNav(activeId) {
 <header class="nav nav--${esc(navStyle)}" data-nav-style="${esc(navStyle)}">
     <a href="index.html" class="nav-brand" aria-label="${esc(businessName)} home">
       <span class="nav-brand-mark">${esc(businessName)}</span>
-      <span class="nav-brand-meta">${esc(niche.label || siteConfig.subtype || 'Restaurant')}</span>
+      <span class="nav-brand-meta">${esc(brandMetaLabel())}</span>
     </a>
     <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
         ${links}
@@ -4295,7 +4414,7 @@ function buildDynamicFooter(pageHtml = '') {
 <footer class="footer">
     <div class="container footer-grid">
         <div class="footer-brand">
-          ${ui.kicker({ label: niche.label || 'Restaurant', tone: 'muted' })}
+          ${ui.kicker({ label: brandMetaLabel(), tone: 'muted' })}
           <div class="brand">${esc(businessName)}</div>
           ${footerBlurb ? `<p>${esc(footerBlurb)}</p>` : ''}
         </div>

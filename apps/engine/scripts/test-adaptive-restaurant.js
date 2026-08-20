@@ -224,6 +224,23 @@ check('planPages emits catering only for page tier', () => {
     ['about', 'contact', 'index', 'menu'],
   );
 });
+check('planPages emits drinks when drink menu is rich', () => {
+  const ids = planPages({
+    hasDrinkMenu: true,
+    drinkItemCount: 8,
+    menuItemCount: 24,
+  }).map((p) => p.id);
+  assert.ok(ids.includes('drinks'));
+  assert.ok(ids.indexOf('drinks') > ids.indexOf('menu'));
+});
+check('planPages skips drinks for thin menus', () => {
+  const ids = planPages({
+    hasDrinkMenu: true,
+    drinkItemCount: 2,
+    menuItemCount: 6,
+  }).map((p) => p.id);
+  assert.ok(!ids.includes('drinks'));
+});
 
 check('SECTION_ELIGIBILITY catering gated', () => {
   assert.strictEqual(SECTION_ELIGIBILITY.catering({ cateringTier: 'none' }), false);

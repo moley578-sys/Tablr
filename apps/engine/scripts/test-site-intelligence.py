@@ -182,6 +182,78 @@ check(
     }),
     True,
 )
+check(
+    'fused bar-and-grill domain becomes possessive name',
+    eb.humanize_domain('chubbysbarandgrill.com'),
+    "Chubby's Bar & Grill",
+)
+check(
+    'copyright line yields venue name',
+    si.name_from_copyright("Copyright © 2026 Chubby's Bar & Grill, all rights reserved."),
+    "Chubby's Bar & Grill",
+)
+check(
+    'fused label is detected',
+    si.name_looks_fused('Chubbysbarand Grill'),
+    True,
+)
+check(
+    'allmenus shellies slug matches Shelley Kitchen',
+    eb.aggregator_page_matches_business(
+        'https://www.allmenus.com/mi/wyoming/394123-shellies-kitchen/menu/',
+        "Shelley's Kitchen",
+        '1140 Burton St SW, Wyoming, MI 49509',
+        'shelleys-kitchen.hub.biz',
+    ),
+    True,
+)
+check(
+    'wrong-city allmenus page is rejected',
+    eb.aggregator_page_matches_business(
+        'https://www.allmenus.com/ca/oakland/999-shelleys-cafe/menu/',
+        "Shelley's Kitchen",
+        '1140 Burton St SW, Wyoming, MI 49509',
+        'shelleys-kitchen.hub.biz',
+    ),
+    False,
+)
+heading_html = '''
+<title>Entrees | Chubby's Bar & Grill</title>
+<h1>Entrees</h1>
+<h2>Flame Grilled Sirloin</h2>
+<p>USDA Choice, center cut 10 oz. steak grilled to order</p>
+<h2>Teriyaki Chicken</h2>
+<p>Grilled chicken breasts glazed with teriyaki sauce</p>
+'''
+heading_items = eb.extract_menu_from_heading_blocks(heading_html)
+check('heading menu finds sirloin', any(i['name'] == 'Flame Grilled Sirloin' for i in heading_items), True)
+sirloin = next((i for i in heading_items if i['name'] == 'Flame Grilled Sirloin'), {})
+check('heading menu keeps unpriced dishes', bool(sirloin.get('desc')), True)
+ops = eb.extract_guest_experience(
+    '',
+    "Happy hour lasts from 2:00 - 6:00 p.m., Monday through Friday. The kitchen closes at 11pm. Golden Tee machine and TouchTunes.",
+)
+check('happy hour window extracted', '2:00' in (ops.get('happy_hour') or {}).get('window', ''), True)
+check('kitchen hours extracted', '11' in (ops.get('kitchen_hours') or ''), True)
+check('entertainment amenities extracted', 'Golden Tee' in (ops.get('amenities') or []), True)
+fused = eb.enrich_menu_with_brochure_copy(
+    [{'category': 'Entrees', 'items': [{'name': 'Flame Grilled Sirloin', 'price': '18.00', 'desc': ''}]}],
+    [{'category': 'Entrees', 'items': [{'name': 'Flame Grilled Sirloin', 'price': '', 'desc': 'USDA Choice center cut steak'}]}],
+)
+check(
+    'shell fusion keeps price and adds brochure desc',
+    fused[0]['items'][0].get('price') == '18.00' and 'USDA' in (fused[0]['items'][0].get('desc') or ''),
+    True,
+)
+ast = eb.annotate_menu_ast_fields({'name': 'Catch of the Day', 'price': 'Market', 'desc': 'Ask your server', 'category': 'Dinner'})
+check('market price flagged on menu AST', bool(ast.get('market_price')), True)
+check('dinner daypart inferred', ast.get('daypart'), 'dinner')
+nav_urls = eb.discover_nav_menu_urls(
+    'https://chubbysbarandgrill.com/',
+    '<nav><a href="/entrees">Entrees</a><a href="/drinks">Drinks</a><a href="/careers">Careers</a></nav>',
+)
+check('nav crawl finds entrees', any('/entrees' in u for u in nav_urls), True)
+check('nav crawl skips careers', not any('career' in u for u in nav_urls), True)
 
 if failures:
     print('\nFAILED:')

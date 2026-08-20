@@ -214,6 +214,27 @@ def name_from_listing_slug(target_url: str) -> str:
     return _title_from_hyphen_slug(slug)
 
 
+def name_from_copyright(html_or_text: str) -> str:
+    blob = str(html_or_text or '')
+    match = re.search(
+        r'copyright\s*(?:©|&copy;)?\s*(?:20\d{2}\s+)?(.{3,80}?)(?:\s*,?\s*all rights|\s*\||$)',
+        blob,
+        re.I,
+    )
+    if not match:
+        return ''
+    name = re.sub(r'\s+', ' ', match.group(1)).strip(' .,;:-')
+    if len(name) < 4 or len(name) > 60:
+        return ''
+    if re.search(r'https?:|javascript|follow us', name, re.I):
+        return ''
+    return name
+
+
+def name_looks_fused(name: str) -> bool:
+    return any(len(re.sub(r'[^a-z]', '', word.lower())) >= 10 for word in str(name or '').split())
+
+
 def clean_business_name(name: str, target_url: str = '', domain: str = '') -> str:
     n = re.sub(r'\s+', ' ', str(name or '').strip())
     if not n:
