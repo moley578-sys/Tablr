@@ -2028,6 +2028,84 @@ def _call_gemini_json(body, api_key):
     return {}
 
 
+def fetch_gemini_menu_research(entities, api_key, target_url=''):
+    """Ask Gemini for additional items publicly listed for THIS venue only."""
+    api_key = (api_key or '').strip()
+    if not api_key:
+        return []
+    contact = entities.get('contact') or {}
+    known = []
+    for section in entities.get('menu') or []:
+        cat = section.get('category') or 'Menu'
+        for item in section.get('items') or []:
+            name = clean_menu_item_name(item.get('name', ''))
+            if name:
+                known.append({
+                    'name': name,
+                    'price': item.get('price', ''),
+                    'category': cat,
+                })
+            if len(known) >= 40:
+                break
+    facts = {
+        'name': entities.get('name', ''),
+        'url': target_url,
+        'address': contact.get('address', ''),
+        'phone': contact.get('phone', ''),
+        'year_started': (entities.get('venue_facts') or {}).get('year_started', ''),
+        'known_items': known[:24],
+        'known_categories': sorted({row['category'] for row in known if row.get('category')}),
+    }
+    if not facts['name'] or len(facts['name']) < 3:
+        return []
+    prompt = (
+        'You research a specific restaurant menu from public listings.\n'
+        'Use ONLY items that belong to THIS named restaurant at THIS address.\n'
+        'Never invent generic diner/taqueria filler. If you are not confident, omit the item.\n'
+        'Never mention Hubbiz, allmenus, Grubhub, Yelp, or other directories in names.\n'
+        f'Facts: {json.dumps(facts, ensure_ascii=False)}\n\n'
+        'Return extra dishes, drinks, sides, and lunch/dinner items that are missing from known_items.\n'
+        'Price as a number string like "3.50". Category like Breakfast, Drinks, Lunch, Sides.\n'
+        'confidence must be high or medium. Skip low-confidence guesses.\n'
+        'Respond JSON only: {"items":[{"name":"","price":"","category":"","desc":"","confidence":"high"}]}'
+    )
+    body = json.dumps({
+        'contents': [{'parts': [{'text': prompt}]}],
+        'generationConfig': {'temperature': 0.15, 'maxOutputTokens': 4096},
+    }).encode('utf-8')
+    data = _call_gemini_json(body, api_key)
+    rows = data.get('items') if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return []
+    known_names = {row['name'].lower() for row in known}
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        confidence = str(row.get('confidence') or 'high').strip().lower()
+        if confidence not in ('high', 'medium'):
+            continue
+        name = clean_menu_item_name(row.get('name') or '')
+        price = normalize_price(row.get('price') or '')
+        category = strip_tags(row.get('category') or 'Menu')[:40] or 'Menu'
+        desc = sanitize_copy(row.get('desc') or '')[:200]
+        if not name or name.lower() in known_names:
+            continue
+        if not is_valid_menu_item(name, price, category):
+            continue
+        known_names.add(name.lower())
+        out.append({
+            'category': normalize_menu_category(name, category),
+            'name': name,
+            'desc': desc,
+            'price': price,
+            'image': '',
+        })
+        if len(out) >= 40:
+            break
+    return out
+
+
 def fetch_gemini_menu_descriptions(entities, api_key, niche_label, target_url='', niche_key='food'):
     """Dedicated Gemini call — unique taste/preparation copy for every menu item."""
     api_key = (api_key or '').strip()
@@ -5363,6 +5441,31 @@ def main():
                 entities['contact'] = merge_contact(entities.get('contact', {}), tavily_contact)
             # Food photos come only from enrich_food_photos (location-scoped), not loose Tavily merge
 
+        if (
+            menu_price_source != 'ordering_app'
+            and gemini_key
+            and (menu_looks_incomplete(entities) or count_menu_items(entities, valid_only=True) < 12)
+        ):
+            try:
+                print('[*] Gemini — researching additional public menu items...', file=sys.stderr)
+                researched = fetch_gemini_menu_research(
+                    entities, gemini_key, target_url,
+                )
+                if researched:
+                    flat_menu = [
+                        {**item, 'category': section.get('category', 'Menu')}
+                        for section in entities.get('menu', [])
+                        for item in section.get('items', [])
+                    ]
+                    entities['menu'] = merge_menu_extractions(flat_menu, researched)
+                    api_usage['gemini'] = True
+                    print(
+                        f'[✓] Gemini added {len(researched)} researched menu items',
+                        file=sys.stderr,
+                    )
+            except Exception as e:
+                print(f'[!] Gemini menu research error: {e}', file=sys.stderr)
+
     entities = enrich_food_photos(
         entities,
         entities.get('name') or business_hint,
@@ -5535,7 +5638,7 @@ def main():
     )
     entities['image_roles'] = assign_image_roles_from_scores(image_urls)
 
-    need_gemini = gemini_key and not api_usage['gemini']
+    need_gemini = bool(gemini_key)
     history_notes = []
     if gemini_key:
         history_notes = gather_history_snippets(

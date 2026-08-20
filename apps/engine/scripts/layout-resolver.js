@@ -321,7 +321,7 @@ const SUBTYPE_LAYOUTS = {
   pizza: ['editorial', 'classic', 'bistro'],
   sushi: ['minimal', 'editorial', 'cinematic'],
   seafood: ['cinematic', 'classic', 'bistro'],
-  diner: ['classic', 'bistro', 'taqueria'],
+    diner: ['bistro', 'editorial', 'classic', 'minimal'],
   thai: ['bistro', 'editorial', 'classic'],
   indian: ['editorial', 'bistro', 'classic'],
   vietnamese: ['bistro', 'minimal', 'classic'],
@@ -544,12 +544,24 @@ function pickMenuSurface(preset, siteProfile, seed) {
     !!siteProfile.hasProductPhotos || (siteProfile.menuImageCount || 0) > 0 || photoCoverage > 0.15;
   const categoryPhotos = siteProfile.categoryImageCount || 0;
 
+  const breakfastLed =
+    !!siteProfile.breakfastLed ||
+    /\b(breakfast|omelette|omelet|pancake|toast|hash brown)\b/.test(
+      `${(siteProfile.categories || []).join(' ')} ${siteProfile.categoryBlob || ''}`.toLowerCase(),
+    );
+
   if (siteProfile.hasMenuBoards && !siteProfile.hasStructuredMenu) return 'board-gallery';
   if (!hasDishPhotos && categoryPhotos >= Math.max(2, Math.ceil(cats * 0.4))) {
     return 'category-showcase';
   }
 
   const options = [];
+
+  // Breakfast / diner listings are text-heavy: magazine and side-list scan
+  // better than identical card grids across every Hubbiz/allmenus venue.
+  if (breakfastLed && !hasDishPhotos) {
+    options.push('magazine', 'side-list', 'compact');
+  }
 
   // A taproom / brewery menu is a drink list — dense magazine or side-list
   // surfaces read as a proper beer board; card grids of bottle photos do not.
@@ -894,7 +906,7 @@ function resolveSiteDesign({ subtype, profile = {}, siteProfile = {}, businessNa
   // category count) as well as the name and chosen layout. Two venues that
   // differ in name OR extracted data then diverge across variant / font /
   // section order — so same-cuisine sites stay similar without being clones.
-  const dataSalt = `${layoutId}:${siteProfile.menuItemCount || 0}:${siteProfile.menuBoardCount || 0}:${(siteProfile.categories || []).length}`;
+  const dataSalt = `${layoutId}:${siteProfile.menuItemCount || 0}:${siteProfile.menuBoardCount || 0}:${(siteProfile.categories || []).join('|')}:${siteProfile.menuModeHint || ''}`;
   const variant = hashSeed(`${businessName}::variant::${dataSalt}`) % 2 === 0 ? 'a' : 'b';
   const fonts = pickFonts(
     preset.fontPool,

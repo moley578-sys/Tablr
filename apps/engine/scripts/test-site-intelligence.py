@@ -169,6 +169,20 @@ check(
     '',
 )
 
+print('[site-intelligence] extraction gaps still defined')
+gaps = eb.extraction_gaps({'menu': [], 'contact': {}, 'usp': '', 'about_story': {}})
+check('extraction_gaps returns menu flag', gaps.get('menu'), True)
+check(
+    'incomplete breakfast menu flagged',
+    eb.menu_looks_incomplete({
+        'menu': [{'category': 'Breakfast', 'items': [
+            {'name': 'Eggs and Toast', 'price': '3.65'},
+            {'name': "Shelley's Omelette", 'price': '8.65'},
+        ]}],
+    }),
+    True,
+)
+
 if failures:
     print('\nFAILED:')
     for f in failures:

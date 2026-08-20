@@ -176,6 +176,27 @@ check('pickMenuSurface never returns board-gallery without boards', () => {
   assert.notStrictEqual(mode, 'board-gallery');
 });
 
+check('pickMenuSurface breakfast listings avoid clone card grids', () => {
+  const modes = new Set();
+  for (let seed = 0; seed < 12; seed += 1) {
+    modes.add(
+      pickMenuSurface(
+        { menuMode: 'cards' },
+        {
+          menuItemCount: 14,
+          hasStructuredMenu: true,
+          hasProductPhotos: false,
+          breakfastLed: true,
+          categories: ['Breakfast', 'Omelettes', 'Breads'],
+        },
+        seed,
+      ),
+    );
+  }
+  assert.ok(modes.has('magazine') || modes.has('side-list') || modes.has('compact'), [...modes].join(','));
+  assert.ok(modes.size >= 2, `expected multiple surfaces, got ${[...modes].join(',')}`);
+});
+
 check('pickMenuSurface prefers visual modes for photo-rich mid menus', () => {
   const mode = pickMenuSurface(
     { menuMode: 'side-list' },
@@ -559,6 +580,28 @@ check('white cream plus brown and gold becomes a light venue theme', () => {
   assert.strictEqual(p.tone, 'light');
   assert.strictEqual(p.mood_source, 'venue-swatches');
   assert.ok(/^#f7f1e8$/i.test(p.bg), p.bg);
+});
+
+check('gemini palette on a listing site is kept', () => {
+  const p = resolvePalette({
+    subtype: 'diner',
+    businessName: "Shelley's Kitchen",
+    extracted: {
+      bg: '#F6EFE4',
+      surface: '#FFFFFF',
+      primary: '#6B3A22',
+      accent: '#C47A2B',
+      text: '#241813',
+      muted: '#7A5B49',
+      line: '#E2D3BF',
+    },
+    sourceColors: [],
+    thirdParty: true,
+    usedGemini: true,
+  });
+  assert.strictEqual(p.mood_source, 'gemini-venue');
+  assert.strictEqual(p.bg.toLowerCase(), '#f6efe4');
+  assert.strictEqual(p.accent.toLowerCase(), '#c47a2b');
 });
 
 check('a listing-site diner without brand colors stays light brown/cream', () => {

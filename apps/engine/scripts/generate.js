@@ -207,11 +207,16 @@ const subtypeEarly = detectBrandSubtypeEarly(
 const paletteResolved = resolvePalette({
   subtype: subtypeEarly || 'default',
   businessName: process.env.BUSINESS_NAME || entities.name || '',
-  salt: `${(extractedMenu || []).length}:${(allSourceImages || []).length}`,
-  extracted: brandData.extraction?.brand_color_found ? extractedPalette : {},
+  salt: `${(extractedMenu || []).length}:${(allSourceImages || []).length}:${brandIntel.theme_notes || ''}`,
+  extracted:
+    brandData.extraction?.brand_color_found || brandIntel.theme_applied
+      ? extractedPalette
+      : {},
   sourceColors: brandData.source_colors || [],
   thirdParty: !!(brandData.source_site && brandData.source_site.is_third_party),
-  usedGemini: !!brandData.extraction?.used_gemini,
+  usedGemini: !!(
+    brandData.extraction?.used_gemini || brandIntel.theme_applied
+  ),
 });
 const paletteTone = paletteResolved.tone || 'dark';
 // Tax is only ever applied when the venue's own content states it; otherwise the
@@ -1890,6 +1895,9 @@ function detectSiteProfile() {
     hasRetail,
     hasAlcohol,
     beverageLed: Boolean(menuConfidence.beverageLed),
+    breakfastLed: /\b(breakfast|omelette|omelet|pancake|toast|hash brown)\b/.test(
+      items.map((i) => `${i.name || ''} ${i.category || ''}`).join(' ').toLowerCase(),
+    ),
   };
 }
 

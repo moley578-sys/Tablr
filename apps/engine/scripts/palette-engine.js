@@ -284,15 +284,19 @@ function resolvePalette({
   extracted = {},
   sourceColors = [],
   thirdParty = false,
+  usedGemini = false,
 }) {
   const colors = Array.isArray(sourceColors) ? sourceColors : [];
   const accentUsable = isUsableAccent(extracted.accent);
   const hasBase = !!extracted.bg && !!hexToRgb(extracted.bg);
   const seed = hashSeed(`${businessName}::palette::${subtype}::${salt}`);
   const preferLight = thirdParty && (subtype === 'diner' || subtype === 'bakery' || subtype === 'coffee');
+  const geminiVenue = usedGemini && accentUsable && hasBase;
 
-  if (!thirdParty && accentUsable && hasBase) {
-    return normalizeExtracted(extracted);
+  if ((!thirdParty || geminiVenue) && accentUsable && hasBase) {
+    const pal = normalizeExtracted(extracted);
+    if (geminiVenue && thirdParty) pal.mood_source = 'gemini-venue';
+    return pal;
   }
 
   const venueTheme = composeFromSourceColors(colors, subtype);
