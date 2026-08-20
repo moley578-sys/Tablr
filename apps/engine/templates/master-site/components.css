@@ -754,7 +754,12 @@ img { color: transparent; }
 .nav-brand-mark {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.15;
+  max-width: min(280px, 42vw);
 }
 .nav-brand-meta {
   font-family: var(--font-body);

@@ -67,26 +67,41 @@ function runScript(
     finalCmd = resolvePython();
   }
 
+  const childEnv = {
+    ...env,
+    PYTHONUNBUFFERED: '1',
+    PYTHONIOENCODING: 'utf-8',
+  };
+
   return new Promise((resolve, reject) => {
     execFile(
       finalCmd,
       args,
-      { env, cwd, maxBuffer: 10 * 1024 * 1024, timeout: timeoutMs },
+      {
+        env: childEnv,
+        cwd,
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: timeoutMs,
+        killSignal: 'SIGKILL',
+      },
       (err, stdout, stderr) => {
-        if (err && err.killed) {
+        if (err) {
+          const timedOut = Boolean(err.killed) || /TIMEOUT|timed out/i.test(String(err.message || ''));
           reject({
             err,
-            stderr: stderr || `Script timed out after ${timeoutMs}ms`,
+            stderr:
+              stderr ||
+              (timedOut
+                ? `Script timed out after ${timeoutMs}ms`
+                : err.message),
             stdout,
-            message: `Script timed out after ${Math.round(timeoutMs / 1000)}s`,
+            message: timedOut
+              ? `Script timed out after ${Math.round(timeoutMs / 1000)}s`
+              : err.message,
           });
           return;
         }
-        if (err && !stdout) {
-          reject({ err, stderr, stdout, message: err.message });
-        } else {
-          resolve({ stdout, stderr });
-        }
+        resolve({ stdout, stderr });
       },
     );
   });
@@ -593,9 +608,20 @@ app.get('/api/services/validate', async (req, res) => {
 
 /**
  * Remote build endpoint — called by the Vercel-deployed platform.
- * Runs the full pipeline (extract → generate → build-css) for a job,
- * then posts the result back to Supabase so the platform can serve it.
+ * Respond immediately, then run on a serialized queue so concurrent extracts
+ * do not OOM the Railway box and leave jobs stuck at scraping / 25%.
  */
+let remoteBuildChain = Promise.resolve();
+const activeProjectBuilds = new Map();
+
+function enqueueRemoteBuild(work) {
+  const run = remoteBuildChain.then(work, work);
+  remoteBuildChain = run.catch((err) => {
+    console.error('[remote-build] queue error:', err?.message || err);
+  });
+  return run;
+}
+
 app.post('/api/remote-build', async (req, res) => {
   const { url, job_id, project_id, supabase_url, supabase_service_key } =
     req.body;
@@ -605,15 +631,21 @@ app.post('/api/remote-build', async (req, res) => {
       .json({ error: 'url, job_id, and project_id are required' });
   }
 
+  if (!supabase_url || !supabase_service_key) {
+    console.error(
+      '[remote-build] Missing supabase_url/supabase_service_key — progress will not sync',
+    );
+  }
+
   const jobPath = path.join(JOBS_DIR, job_id);
   fs.mkdirSync(jobPath, { recursive: true });
   fs.writeFileSync(
     path.join(jobPath, 'status.json'),
     JSON.stringify(
       {
-        status: 'scraping',
-        stage: 'Reading site',
-        pct: 20,
+        status: 'queued',
+        stage: 'Accepted — waiting for engine slot',
+        pct: 8,
         updatedAt: new Date().toISOString(),
       },
       null,
@@ -621,16 +653,16 @@ app.post('/api/remote-build', async (req, res) => {
     ),
   );
 
-  // Respond immediately — the build runs in the background
-  res.json({ accepted: true, job_id });
+  // Respond immediately — the build runs in the background queue
+  res.json({ accepted: true, job_id, queued: true });
 
   const updateSupabase = async (table, match, data) => {
-    if (!supabase_url || !supabase_service_key) return;
+    if (!supabase_url || !supabase_service_key) return false;
     try {
       const qs = Object.entries(match)
         .map(([k, v]) => `${k}=eq.${encodeURIComponent(v)}`)
         .join('&');
-      await fetch(`${supabase_url}/rest/v1/${table}?${qs}`, {
+      const response = await fetch(`${supabase_url}/rest/v1/${table}?${qs}`, {
         method: 'PATCH',
         headers: {
           apikey: supabase_service_key,
@@ -640,11 +672,21 @@ app.post('/api/remote-build', async (req, res) => {
         },
         body: JSON.stringify(data),
       });
+      if (!response.ok) {
+        const text = await response.text().catch(() => '');
+        console.error(
+          `[remote-build] Supabase ${table} PATCH ${response.status}:`,
+          text.slice(0, 300),
+        );
+        return false;
+      }
+      return true;
     } catch (err) {
       console.error(
         `[remote-build] Supabase update failed (${table}):`,
         err.message,
       );
+      return false;
     }
   };
 
@@ -685,13 +727,67 @@ app.post('/api/remote-build', async (req, res) => {
     }
   };
 
-  try {
-    // Stage 1: Extract
-    await updateSupabase(
-      'jobs',
-      { id: job_id },
-      { status: 'scraping', stage: 'Reading your current site' },
+  const writeLocalStatus = (payload) => {
+    fs.writeFileSync(
+      path.join(jobPath, 'status.json'),
+      JSON.stringify(
+        { ...payload, updatedAt: new Date().toISOString() },
+        null,
+        2,
+      ),
     );
+  };
+
+  const withHeartbeat = async (status, stageBase, pct, work) => {
+    let tick = 0;
+    const beat = async () => {
+      tick += 1;
+      const stage =
+        tick === 1
+          ? stageBase
+          : `${stageBase} (still working… ${tick * 25}s)`;
+      writeLocalStatus({ status, stage, pct: Math.min(pct + tick, pct + 15) });
+      await updateSupabase(
+        'jobs',
+        { id: job_id },
+        { status, stage, updated_at: new Date().toISOString() },
+      );
+    };
+    await beat();
+    const timer = setInterval(() => {
+      beat().catch((err) =>
+        console.error('[remote-build] heartbeat failed:', err?.message || err),
+      );
+    }, 25000);
+    try {
+      return await work();
+    } finally {
+      clearInterval(timer);
+    }
+  };
+
+  setImmediate(() => {
+    enqueueRemoteBuild(async () => {
+      const priorJob = activeProjectBuilds.get(project_id);
+      if (priorJob && priorJob !== job_id) {
+        console.warn(
+          `[remote-build] Replacing in-flight job ${priorJob} for ${project_id}`,
+        );
+        await updateSupabase(
+          'jobs',
+          { id: priorJob },
+          {
+            status: 'failed',
+            stage: 'Superseded',
+            error: 'Replaced by a newer generate run.',
+            finished_at: new Date().toISOString(),
+          },
+        );
+      }
+      activeProjectBuilds.set(project_id, job_id);
+
+      try {
+    // Stage 1: Extract (brochure / Order.com sites can take several minutes)
     const env = { ...process.env };
     if (!String(env.TAVILY_API_KEY || '').trim()) {
       console.warn('[remote-build] TAVILY_API_KEY is not set — menu research will skip Tavily');
@@ -699,22 +795,27 @@ app.post('/api/remote-build', async (req, res) => {
     if (!String(env.GEMINI_API_KEY || env.GOOGLE_API_KEY || '').trim()) {
       console.warn('[remote-build] GEMINI_API_KEY is not set — Gemini research will be skipped');
     }
-    const { stdout: extractOut } = await runScript(
-      'python3',
-      [path.join(ROOT, 'scripts/extract_brand.py'), url],
-      env,
-      jobPath,
-      300000,
+    const { stdout: extractOut } = await withHeartbeat(
+      'scraping',
+      'Reading your current site',
+      25,
+      () =>
+        runScript(
+          'python3',
+          [path.join(ROOT, 'scripts/extract_brand.py'), url],
+          env,
+          jobPath,
+          480000,
+        ),
     );
     const brandData = extractJson(extractOut);
     if (!brandData) throw new Error('Brand extraction produced no data');
+    fs.writeFileSync(
+      path.join(jobPath, 'brand_colors.json'),
+      JSON.stringify(brandData, null, 2),
+    );
 
     // Stage 2: Generate
-    await updateSupabase(
-      'jobs',
-      { id: job_id },
-      { status: 'generating', stage: 'Designing your new site' },
-    );
     const businessName =
       brandData.brand_entities?.name ||
       brandData.niche_label ||
@@ -724,12 +825,18 @@ app.post('/api/remote-build', async (req, res) => {
       BUSINESS_NAME: businessName,
       USP: brandData.brand_entities?.usp || '',
     };
-    await runScript(
-      'node',
-      [path.join(ROOT, 'scripts/generate.js')],
-      genEnv,
-      jobPath,
-      300000,
+    await withHeartbeat(
+      'generating',
+      'Designing your new site',
+      55,
+      () =>
+        runScript(
+          'node',
+          [path.join(ROOT, 'scripts/generate.js')],
+          genEnv,
+          jobPath,
+          300000,
+        ),
     );
 
     // Stage 3: Build CSS
@@ -744,14 +851,15 @@ app.post('/api/remote-build', async (req, res) => {
 
     // Upload dist to Supabase storage
     const distPath = path.join(jobPath, 'dist');
-    if (fs.existsSync(distPath)) {
-      const files = fs.readdirSync(distPath);
-      for (const file of files) {
-        await uploadToStorage(
-          path.join(distPath, file),
-          `${project_id}/preview/${file}`,
-        );
-      }
+    if (!fs.existsSync(distPath)) {
+      throw new Error('Generate finished but dist/ was not created');
+    }
+    const files = fs.readdirSync(distPath);
+    for (const file of files) {
+      await uploadToStorage(
+        path.join(distPath, file),
+        `${project_id}/preview/${file}`,
+      );
     }
 
     // Update restaurant name from brand data
@@ -800,6 +908,7 @@ app.post('/api/remote-build', async (req, res) => {
         status: 'failed',
         stage: 'Build failed',
         error: message.slice(0, 500),
+        finished_at: new Date().toISOString(),
       },
     );
     await updateSupabase('projects', { id: project_id }, { status: 'draft' });
@@ -811,7 +920,13 @@ app.post('/api/remote-build', async (req, res) => {
         2,
       ),
     );
-  }
+      } finally {
+        if (activeProjectBuilds.get(project_id) === job_id) {
+          activeProjectBuilds.delete(project_id);
+        }
+      }
+    });
+  });
 });
 
 app.get('/api/health', async (_req, res) => {

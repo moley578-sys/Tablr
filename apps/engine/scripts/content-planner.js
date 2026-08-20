@@ -145,6 +145,11 @@ const CUISINE_BANKS = {
     focus: ['burgers', 'cold drinks', 'shareable plates'],
     voice: ['bar', 'grill', 'happy hour'],
   },
+  seafood: {
+    nouns: ['fresh seafood', 'fish baskets', 'lake and ocean catches'],
+    focus: ['fish dinners', 'lunch baskets', 'seafood by the pound'],
+    voice: ['fryer', 'cooler', 'fresh catch'],
+  },
   default: {
     nouns: ['food', 'dishes made to order', 'kitchen classics'],
     focus: ['favorites', 'seasonal plates', 'daily specials'],

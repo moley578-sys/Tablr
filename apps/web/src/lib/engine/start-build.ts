@@ -13,7 +13,10 @@ const ACTIVE_JOB_STATUSES = [
   "polishing",
   "verifying",
 ];
-const ACTIVE_JOB_STALE_MS = 10 * 60 * 1000;
+/** Brochure crawls can run several minutes; replace stuck scrapes sooner. */
+const ACTIVE_JOB_STALE_MS = 8 * 60 * 1000;
+/** Queued with no engine accept should not block retries for long. */
+const QUEUED_STALE_MS = 90 * 1000;
 
 const REBUILD_BLOCKED = new Set(["rejected", "archived"]);
 
@@ -84,6 +87,8 @@ function spawnLocalBuild(opts: {
 
 export async function startProjectBuild(opts: {
   projectId: string;
+  /** When true (admin Quick Generate), replace any in-flight job immediately. */
+  force?: boolean;
 }): Promise<
   { jobId: string; status: string } | { error: string; status: number }
 > {
@@ -116,9 +121,11 @@ export async function startProjectBuild(opts: {
     const activeAt = Date.parse(
       String(active.started_at || active.created_at || ""),
     );
-    const isStale =
-      Number.isFinite(activeAt) && Date.now() - activeAt > ACTIVE_JOB_STALE_MS;
-    if (!isStale) {
+    const ageMs = Number.isFinite(activeAt) ? Date.now() - activeAt : 0;
+    const staleLimit =
+      active.status === "queued" ? QUEUED_STALE_MS : ACTIVE_JOB_STALE_MS;
+    const isStale = ageMs > staleLimit;
+    if (!opts.force && !isStale) {
       return { jobId: active.id, status: active.status };
     }
     await admin
@@ -126,8 +133,9 @@ export async function startProjectBuild(opts: {
       .update({
         status: "failed",
         stage: "Timed out",
-        error:
-          "A previous build was stuck without progress and was replaced by a new run.",
+        error: opts.force
+          ? "Replaced by a new admin generate run."
+          : "A previous build was stuck without progress and was replaced by a new run.",
         finished_at: new Date().toISOString(),
       })
       .eq("id", active.id);

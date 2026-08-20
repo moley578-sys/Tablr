@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { betaApprovalCountsAsPaid } from "@/lib/beta/config";
 import { notifyProjectOwner } from "@/lib/notifications";
+import { buildPriceForProject } from "@/lib/pricing";
 import { PROJECT_STATUS } from "@/lib/projects/status";
 import { markBuildPaidAndUnlock } from "@/lib/projects/unlock-setup";
 
@@ -23,7 +24,7 @@ export async function POST(
 
   const { data: project } = await ctx.supabase
     .from("projects")
-    .select("id, owner_id, status")
+    .select("id, owner_id, status, restaurant_name, source_url")
     .eq("id", id)
     .maybeSingle();
   if (!project) {
@@ -78,7 +79,10 @@ export async function POST(
       ownerId: project.owner_id,
       kind: "admin_approved",
       title: "Your site is approved",
-      body: "You can now complete the $250 cash payment step to unlock setup.",
+      body: `You can now complete the ${buildPriceForProject({
+        restaurantName: project.restaurant_name,
+        sourceUrl: project.source_url,
+      }).label} cash payment step to unlock setup.`,
     });
 
     return NextResponse.json({ ok: true, status: PROJECT_STATUS.APPROVED });

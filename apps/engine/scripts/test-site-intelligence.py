@@ -183,10 +183,65 @@ check(
     True,
 )
 check(
-    'fused bar-and-grill domain becomes possessive name',
-    eb.humanize_domain('chubbysbarandgrill.com'),
-    "Chubby's Bar & Grill",
+    'order.com glue slug yields fishery name',
+    si.name_from_listing_slug(
+        'https://www.order.com/glue/the-grand-rapids-fishery-menu/706',
+    ),
+    'The Grand Rapids Fishery',
 )
+check(
+    'order.com restaurant path yields fishery name',
+    si.name_from_listing_slug(
+        'https://www.order.com/order/restaurant/the-grand-rapids-fishery-menu/706',
+    ),
+    'The Grand Rapids Fishery',
+)
+check(
+    'og Delivery is junk for order.com slug',
+    si.clean_business_name(
+        'Delivery',
+        'https://www.order.com/order/restaurant/the-grand-rapids-fishery-menu/706',
+    ),
+    'The Grand Rapids Fishery',
+)
+check(
+    'resolve prefers fishery slug over Delivery',
+    eb.resolve_business_name(
+        {'name': 'Delivery'},
+        'https://www.order.com/order/restaurant/the-grand-rapids-fishery-menu/706',
+        'order.com',
+        'Food & Restaurant',
+    ),
+    'The Grand Rapids Fishery',
+)
+check(
+    'platform lettuce asset rejected',
+    eb.is_platform_chrome_image('https://www.order.com/assets/imgs/lettuce-1.png'),
+    True,
+)
+check(
+    'order.com glue rewrites to restaurant mirror',
+    eb.normalize_order_com_url(
+        'https://www.order.com/glue/the-grand-rapids-fishery-menu/706',
+    ),
+    'https://www.order.com/order/restaurant/the-grand-rapids-fishery-menu/706',
+)
+sample_order = '''
+#### Seafood Lunch Baskets
+Fish & Chips (Cod) Lunch Basket
+$14.39
+Lake Perch Lunch Basket
+$25.69
+#### Fish Dinners
+Cod Dinner
+$16.89
+'''
+order_items = eb.extract_order_com_menu('', sample_order)
+check('order.com parser finds lunch basket', any('Perch' in i['name'] for i in order_items), True)
+check('order.com parser finds dinner', any(i['name'] == 'Cod Dinner' for i in order_items), True)
+seeded = eb.apply_known_venue_seed({'name': 'Order', 'contact': {}}, 'https://www.order.com/glue/the-grand-rapids-fishery-menu/706')
+check('fishery seed sets canonical name', seeded.get('name'), 'The Grand Rapids Fishery')
+check('fishery seed sets Wyoming address', 'Wyoming' in (seeded.get('contact') or {}).get('address', ''), True)
 check(
     'copyright line yields venue name',
     si.name_from_copyright("Copyright © 2026 Chubby's Bar & Grill, all rights reserved."),

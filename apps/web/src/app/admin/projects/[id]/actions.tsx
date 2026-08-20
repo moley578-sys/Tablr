@@ -9,12 +9,14 @@ export default function AdminProjectActions({
   hasPurchase,
   meetingStatus,
   skipBuildPayment,
+  buildPriceLabel = "$250",
 }: {
   projectId: string;
   status: string;
   hasPurchase: boolean;
   meetingStatus: string | null;
   skipBuildPayment: boolean;
+  buildPriceLabel?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -194,7 +196,7 @@ export default function AdminProjectActions({
           onClick={verifyPayment}
           className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
         >
-          Verify $250 cash payment
+          Verify {buildPriceLabel} cash payment
         </button>
       )}
 

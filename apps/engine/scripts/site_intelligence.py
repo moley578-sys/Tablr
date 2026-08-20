@@ -30,6 +30,7 @@ MENU_AGGREGATOR_HOSTS = (
     'zmenu.com',
     'menucollectors.com',
     'singleplatform.com',
+    'order.com',
 )
 
 BUILDER_SUBDOMAIN_HOSTS = (
@@ -169,6 +170,11 @@ def is_ordering_platform_host(host: str) -> bool:
 _JUNK_NAME_SLUGS = {
     'online', 'app', 'menu', 'preview', 'listing', 'business', 'store',
     'location', 'index', 'home', 'about', 'contact', 'www',
+    # Marketplace chrome — never the venue name.
+    'order', 'order.com', 'orders', 'get more orders', 'login', 'sign up',
+    'myaccount', 'restaurants', 'account',
+    'delivery', 'takeout', 'take out', 'pickup', 'pick up', 'catering',
+    'order online', 'online ordering', 'restaurant info', 'information',
 }
 
 
@@ -200,17 +206,31 @@ def name_from_listing_host(target_url: str) -> str:
 
 
 def name_from_listing_slug(target_url: str) -> str:
-    """Turn allmenus/hub.biz path slugs into a readable restaurant name."""
+    """Turn allmenus/hub.biz/order.com path slugs into a readable restaurant name."""
     from_host = name_from_listing_host(target_url)
     if from_host:
         return from_host
     path = urlparse(str(target_url or '')).path
+    # order.com/glue/{slug}-menu/706 or /order/restaurant/{slug}/706
+    order_m = re.search(
+        r'/(?:glue|order/restaurant)/([a-z0-9-]+?)(?:-menu)?(?:/\d+)?/?$',
+        path,
+        re.I,
+    )
+    if order_m:
+        slug = (order_m.group(1) or '').lower().strip('-')
+        slug = re.sub(r'-menu$', '', slug)
+        titled = _title_from_hyphen_slug(slug)
+        if titled:
+            return titled
     match = re.search(r'/([0-9]+-)?([a-z0-9-]+)/menu', path, re.I)
     if not match:
         match = re.search(r'/([0-9]+-)?([a-z0-9-]+)/?$', path, re.I)
     if not match:
         return ''
     slug = (match.group(2) or '').lower().strip('-')
+    if slug in _JUNK_NAME_SLUGS or slug in {'restaurant', 'restaurants', 'order'}:
+        return ''
     return _title_from_hyphen_slug(slug)
 
 
@@ -247,11 +267,16 @@ def clean_business_name(name: str, target_url: str = '', domain: str = '') -> st
     n = re.sub(r'\s+menu\s*[–-]\s*.+$', '', n, flags=re.I)
     n = re.sub(r'\s+(?:online\s+)?menu$', '', n, flags=re.I)
     n = re.sub(
-        r'\s*[–|]\s*(?:allmenus|hubbiz|yelp|tripadvisor|grubhub|menupages).*$',
+        r'\s*[–|]\s*(?:allmenus|hubbiz|yelp|tripadvisor|grubhub|menupages|order\.com|order online).*$',
         '',
         n,
         flags=re.I,
     )
+    n = re.sub(r'\s+menu\s*[-–|].*$', '', n, flags=re.I)
+    # "The Grand Rapids Fishery Menu - Wyoming | Order Online" → venue only
+    n = re.sub(r'\s*\|\s*order\s+online.*$', '', n, flags=re.I)
+    if n.lower() in {'order', 'order.com', 'orders', 'order online', 'delivery', 'takeout', 'pickup'}:
+        return name_from_listing_slug(target_url) or ''
     n = re.sub(r'\s*[–-]\s*[A-Za-z .\'-]+,\s*[A-Z]{2}\s+\d{5}.*$', '', n)
     n = re.sub(r'\s*\|\s*.+$', '', n)
     if re.search(r'^\d{1,5}\s+[A-Za-z]', n):

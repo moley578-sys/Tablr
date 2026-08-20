@@ -714,6 +714,7 @@ const SUBTYPE_RECIPE_BIAS = {
   coffee: ['story-forward', 'minimal', 'place-forward', 'commerce-forward', 'commerce-scroll'],
   brewery: ['story-forward', 'commerce-scroll', 'place-forward', 'minimal'],
   pub: ['story-forward', 'place-forward', 'commerce-scroll', 'hybrid-taste'],
+  seafood: ['commerce-forward', 'hybrid-taste', 'story-forward', 'place-forward', 'menu-block'],
   bbq: ['commerce-scroll', 'story-forward', 'commerce-forward', 'place-forward'],
   bakery: ['place-forward', 'minimal', 'commerce-forward', 'story-forward'],
   pizza: ['commerce-forward', 'hybrid-taste', 'place-forward', 'commerce-scroll'],

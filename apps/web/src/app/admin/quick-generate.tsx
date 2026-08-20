@@ -76,11 +76,34 @@ export default function QuickGenerate() {
         projectId: data.projectId,
         jobId: data.jobId,
         status: data.jobStatus || "queued",
-        stage: "Queued",
+        stage: "Queued — engine accepted",
         pct: 5,
         previewUrl: data.previewUrl,
       });
-      pollStatus(data.projectId, data.jobId);
+      // Immediate first poll so a reused/stuck job surfaces within one tick.
+      void fetch(`/api/admin/projects/${data.projectId}/status`)
+        .then((r) => r.json())
+        .then((first) => {
+          if (!first?.status) return;
+          setJob((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  status: first.status,
+                  stage: first.stage || prev.stage,
+                  pct: first.pct ?? prev.pct,
+                  previewUrl: first.previewUrl,
+                  error: first.error,
+                }
+              : prev,
+          );
+          if (first.status === "done" || first.status === "failed") {
+            setBusy(false);
+            return;
+          }
+          pollStatus(data.projectId, data.jobId);
+        })
+        .catch(() => pollStatus(data.projectId, data.jobId));
     } catch (e) {
       setJob(null);
       setBusy(false);
@@ -106,7 +129,10 @@ export default function QuickGenerate() {
       </h3>
       <p className="mt-1 text-xs text-muted">
         Paste a restaurant URL &rarr; get a modernized preview link to send
-        them. No customer account needed.
+        them. No customer account needed. Large brochure sites (many menu
+        pages) can stay on &ldquo;Reading site&rdquo; for several minutes —
+        that is normal. Click Generate again to force a fresh run if it truly
+        stalls.
       </p>
 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">

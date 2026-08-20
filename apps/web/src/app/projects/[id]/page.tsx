@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { INITIAL_BUILD_LABEL } from "@/lib/pricing";
+import { buildPriceForProject } from "@/lib/pricing";
 import { isAdminEmail } from "@/lib/auth/admin-email";
 import { isPreviewReady, isSetupUnlocked } from "@/lib/projects/status";
 import { displayRestaurantName } from "@/lib/projects/display-name";
@@ -115,6 +115,11 @@ export default async function ProjectPage({
     initialStatus === "none" &&
     ["draft", "changes_requested"].includes(project.status);
 
+  const buildPrice = buildPriceForProject({
+    restaurantName: project.restaurant_name,
+    sourceUrl: project.source_url,
+  });
+
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-6 py-10">
       <Link href="/dashboard" className="text-sm text-muted hover:text-accent">
@@ -139,7 +144,7 @@ export default async function ProjectPage({
           previewUrl={previewUrl}
           initialPreviewReady={initialPreviewReady}
           autoStart={autoStart}
-          buildPriceLabel={INITIAL_BUILD_LABEL}
+          buildPriceLabel={buildPrice.label}
           vercelSiteHost={vercelSiteHost()}
           vercelSiteName={vercelSiteName()}
           hasAppointment={Boolean(appointment)}

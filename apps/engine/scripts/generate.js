@@ -169,7 +169,8 @@ function detectVenueSubtype(blob) {
   if (/pho|banh mi|vietnamese/.test(t)) return 'vietnamese';
   if (/thai|pad thai|tom yum/.test(t)) return 'thai';
   if (/indian|tandoor|curry|masala/.test(t)) return 'indian';
-  if (/seafood|oyster|fish house|fishhouse/.test(t)) return 'seafood';
+  if (/seafood|oyster|fish house|fishhouse|fishery|fish fry|fish dinner|by the pound|perch|walleye|smelt/.test(t))
+    return 'seafood';
   if (
     /\bdiner\b|breakfast|pancake|brunch|omelet|omelette|gyro|biscuit|gravy/.test(
       t,
@@ -247,11 +248,33 @@ let palette = {
   line: paletteResolved.line,
 };
 
-const businessName = (
-  entities.name ||
-  process.env.BUSINESS_NAME ||
-  niche.label
-).trim();
+const businessName = (() => {
+  const raw = (
+    entities.name ||
+    process.env.BUSINESS_NAME ||
+    niche.label
+  ).trim();
+  // Last-line defense: marketplace chrome must never become the hero brand.
+  if (
+    /^(delivery|order|orders|order\.com|takeout|pickup|online ordering)$/i.test(
+      raw,
+    )
+  ) {
+    const fallback =
+      brandData.site_intelligence?.clean_business_name ||
+      brandData.requested_domain ||
+      '';
+    const fromDomain = String(fallback)
+      .replace(/\.(com|net|org|biz)$/i, '')
+      .replace(/[-_]+/g, ' ')
+      .trim();
+    if (fromDomain && !/^(order|delivery)$/i.test(fromDomain)) {
+      return fromDomain.replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+    return niche.label;
+  }
+  return raw;
+})();
 const extractedUsp = isSourceCodeCopy(entities.usp) ? '' : entities.usp;
 const usp = (process.env.USP || extractedUsp || niche.hero.subheadline).trim();
 const isGenericUsp = usp === niche.hero.subheadline;
@@ -1233,6 +1256,12 @@ function isNonEditorialAsset(url) {
     )
   )
     return true;
+  if (
+    /order\.com\/(?:assets|img)|hubbiz\.(?:net|com)\/images|lettuce|arugula|\/leaf[-_/]|garnish/.test(
+      u,
+    )
+  )
+    return true;
   return false;
 }
 
@@ -1273,17 +1302,57 @@ function aboutImage() {
 
   // Only one usable photo exists: reuse it rather than leaving the story page
   // bare. The stacked layout renders it as a banner, not a full-height crop.
-  if (usable(picked)) return upgradeImageQuality(picked) || picked;
-  if (usable(hero)) return upgradeImageQuality(hero) || hero;
+  if (usable(picked) && !isNonEditorialAsset(picked))
+    return upgradeImageQuality(picked) || picked;
+  if (usable(hero) && !isNonEditorialAsset(hero))
+    return upgradeImageQuality(hero) || hero;
+  const stock = stockStoryImage();
+  if (stock) return stock;
   return '';
 }
 
 function stockStoryImage() {
-  return '';
+  // Aggregator-only venues (Order.com, Hubbiz, …) often ship zero venue photos
+  // or only marketplace chrome (lettuce icons). Use cuisine editorial stills.
+  const subtype = siteConfig.subtype || subtypeEarly || '';
+  const seed = Math.abs(
+    [...String(businessName || 'venue')].reduce(
+      (n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0,
+      7,
+    ),
+  );
+  // Verified Unsplash photo IDs (fish fry / plated seafood / fish market).
+  const banks = {
+    seafood: [
+      'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=1600&q=80',
+      'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=1600&q=80',
+      'https://images.unsplash.com/photo-1615141982883-c7ad0e69fd62?auto=format&fit=crop&w=1600&q=80',
+      'https://images.unsplash.com/photo-1579631542720-3a87827180b5?auto=format&fit=crop&w=1600&q=80',
+    ],
+    pub: [
+      'https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=1600&q=80',
+    ],
+    mexican: [
+      'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=1600&q=80',
+    ],
+  };
+  const pool = banks[subtype] || banks.seafood;
+  if (!pool?.length) return '';
+  const thirdParty = !!(brandData.source_site && brandData.source_site.is_third_party);
+  const usableSource = (allSourceImages || []).filter(
+    (u) =>
+      u &&
+      !isLogoUrl(u) &&
+      !isNonEditorialAsset(u) &&
+      !/lettuce|arugula|order\.com\/assets|hubbiz\.net\/images/i.test(u),
+  );
+  const thin = usableSource.length < 2;
+  if (!thirdParty && !thin) return '';
+  return pool[seed % pool.length];
 }
 
 function stockVenueImage() {
-  return '';
+  return stockStoryImage();
 }
 
 function isValidMenuItem(item) {
@@ -2680,7 +2749,9 @@ function buildAboutTeaser(profile, variant = 'teaser') {
     scope: 'site',
     fallbacks: [(aboutStory.paragraphs || [])[0], aboutStory.lead],
   });
-  const splitClass = variant === 'split-teaser' ? ' about-teaser--split' : '';
+  const img = secureAssetUrl(aboutImage());
+  const useSplit = variant === 'split-teaser' || Boolean(img);
+  const splitClass = useSplit ? ' about-teaser--split' : '';
   const actions = ui.button({
     // Don't advertise a story the about page cannot tell.
     label: hasVenueNarrative() ? 'Our Story' : 'About Us',
@@ -2688,15 +2759,19 @@ function buildAboutTeaser(profile, variant = 'teaser') {
     variant: 'link',
     iconName: 'arrow',
   });
+  const media = img
+    ? `<div class="about-teaser-media" data-optional-visual><img src="${esc(img)}" alt="${esc(businessName)}" loading="lazy" decoding="async"${IMG_FALLBACK}></div>`
+    : '';
   return `
 <section class="section about-teaser${splitClass}">
   <div class="container about-teaser-inner">
+    ${media}
     ${ui.sectionHeader({
       kicker: `About ${businessName}`,
       title: headline,
       lede: lead,
       align:
-        variant === 'split-teaser' ? 'split' : sectionHeadAlign('about-teaser'),
+        useSplit ? 'stack' : sectionHeadAlign('about-teaser'),
       actions,
     })}
   </div>

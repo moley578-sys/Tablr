@@ -61,9 +61,9 @@ function newToken() {
 }
 
 function stripePaid(session: Record<string, unknown>) {
-  const payment = String(session.payment_status || "");
-  const status = String(session.status || "");
-  return payment === "paid" || status === "complete";
+  // Require payment_status — session.status can be "complete" before funds clear
+  // on some async methods, which would mark unpaid carts as paid.
+  return String(session.payment_status || "") === "paid";
 }
 
 export async function createPendingCheckout(opts: {

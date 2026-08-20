@@ -63,7 +63,8 @@ export async function POST(req: Request) {
     projectId = project.id;
   }
 
-  const started = await startProjectBuild({ projectId });
+  // Always start a fresh engine run from admin — do not reuse a stuck job.
+  const started = await startProjectBuild({ projectId, force: true });
   if ("error" in started) {
     return NextResponse.json(
       { error: started.error, projectId },

@@ -1,4 +1,4 @@
-import { INITIAL_BUILD_CENTS } from "@/lib/pricing";
+import { buildPriceForProject } from "@/lib/pricing";
 import { nextBetaCustomerNumber } from "@/lib/beta/customers";
 import { syncProjectDistToGitHub } from "@/lib/github/repository";
 import { PROJECT_STATUS } from "@/lib/projects/status";
@@ -33,7 +33,7 @@ export async function markBuildPaidAndUnlock(opts: {
   const admin = createAdminClient();
   const { data: project } = await admin
     .from("projects")
-    .select("id, owner_id, status, setup_unlocked, beta_customer_number")
+    .select("id, owner_id, status, setup_unlocked, beta_customer_number, restaurant_name, source_url")
     .eq("id", opts.projectId)
     .maybeSingle();
   if (!project) throw new Error("Project not found");
@@ -59,6 +59,10 @@ export async function markBuildPaidAndUnlock(opts: {
   const now = new Date().toISOString();
   const betaNumber =
     project.beta_customer_number || (await nextBetaCustomerNumber());
+  const price = buildPriceForProject({
+    restaurantName: project.restaurant_name,
+    sourceUrl: project.source_url,
+  });
 
   const purchaseFields = {
     status: "paid" as const,
@@ -78,7 +82,7 @@ export async function markBuildPaidAndUnlock(opts: {
     await admin.from("build_purchases").insert({
       owner_id: opts.ownerId,
       project_id: opts.projectId,
-      amount_cents: INITIAL_BUILD_CENTS,
+      amount_cents: price.cents,
       currency: "usd",
       ...purchaseFields,
     });

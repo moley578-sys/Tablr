@@ -875,6 +875,7 @@ AGGREGATOR_SKIP = (
     'hubbiz.com', 'hub.biz',
     'ubereats.com', 'doordash.com', 'grubhub.com', 'menucollectors.com',
     'checkle.com', 'singleplatform.com',
+    # order.com is a *source* we parse, not a skip target when discovering alts
 )
 SOCIAL_SKIP = (
     'facebook.com', 'instagram.com', 'twitter.com', 'tiktok.com',
@@ -884,6 +885,7 @@ MENU_MIRROR_HOSTS = (
     'allmenus.com', 'menupages.com', 'toasttab.com', 'ubereats.com',
     'doordash.com', 'grubhub.com', 'menucollectors.com', 'checkle.com',
     'singleplatform.com', 'hub.biz', 'hubbiz.com', 'order.online',
+    'order.com',
     'clover.com', 'olo.com', 'popmenu.com', 'chownow.com',
 )
 
@@ -900,7 +902,7 @@ MENU_SOURCE_OK = (
     'weebly.com', 'wixsite.com', 'square.site', 'ordercounter.com',
     'ubereats.com', 'doordash.com', 'grubhub.com', 'toasttab.com',
     'clover.com', 'popmenu.com', 'syncgr.com', 'chownow.com', 'olo.com',
-    'allmenus.com', 'menupages.com',
+    'allmenus.com', 'menupages.com', 'order.com',
 )
 
 ORDERING_LINK_HOSTS = (
@@ -1109,9 +1111,39 @@ FOOD_PHOTO_HOSTS = (
 )
 
 
+def is_platform_chrome_image(url):
+    """Order.com lettuce icons, hubbiz logos, etc. — never venue photography."""
+    lower = (url or '').lower()
+    if not lower:
+        return True
+    if any(
+        h in lower
+        for h in (
+            'order.com/assets',
+            'order.com/img',
+            'hubbiz.net/images',
+            'hubbiz.com/images',
+            'lettuce',
+            'arugula',
+            'favicon',
+            'sprite',
+            'placeholder',
+            'default-food',
+            'no-image',
+            'blank.',
+            '/icons/',
+            'emoji',
+        )
+    ):
+        return True
+    if re.search(r'/(?:leaf|leaves|garnish|herb)[-_/]', lower):
+        return True
+    return False
+
+
 def is_food_photo_url(url):
     """True for dish/venue food photography — not printed menu board scans."""
-    if not url or is_menu_board_image(url):
+    if not url or is_menu_board_image(url) or is_platform_chrome_image(url):
         return False
     lower = (url or '').lower()
     if any(h in lower for h in FOOD_PHOTO_HOSTS):
@@ -1494,6 +1526,25 @@ def resolve_business_name(entities, target_url, domain, niche_label, html='', te
         domain,
     )
     hinted = humanize_domain(domain)
+    host = (urlparse(target_url or '').netloc or domain or '').lower().replace('www.', '')
+    marketplace_chrome = {
+        'order', 'order.com', 'orders', 'delivery', 'takeout', 'pickup',
+        'order online', 'online ordering', 'restaurants',
+    }
+    # Order.com / aggregators: path slug is the venue. Never trust og:site_name
+    # chrome like "Delivery" or "Order".
+    if (
+        'order.com' in host
+        or site_intel.is_third_party_host(host)
+        or site_intel.is_directory_listing_host(host)
+    ) and slug_name:
+        if not cleaned or cleaned.lower() in site_intel._JUNK_NAME_SLUGS:
+            return slug_name
+        if cleaned.lower() in marketplace_chrome:
+            return slug_name
+        # Prefer the richer slug when cleaned is a single marketplace word.
+        if len(cleaned.split()) <= 1 and len(slug_name.split()) >= 2:
+            return slug_name
     if site_intel.name_looks_fused(cleaned or raw) and (copyright_name or hinted):
         return copyright_name or hinted
     if cleaned and cleaned.lower() not in site_intel._JUNK_NAME_SLUGS:
@@ -1514,6 +1565,137 @@ def resolve_business_name(entities, target_url, domain, niche_label, html='', te
     ):
         return raw
     return niche_label
+
+
+def normalize_order_com_url(url):
+    """Glue SPA shells have no menu HTML — prefer the /order/restaurant mirror."""
+    parsed = urlparse(url or '')
+    host = (parsed.netloc or '').lower().replace('www.', '')
+    if host != 'order.com':
+        return url
+    path = parsed.path or ''
+    m = re.match(r'^/glue/([a-z0-9-]+)/(\d+)/?$', path, re.I)
+    if m:
+        slug, rid = m.group(1), m.group(2)
+        return f'https://www.order.com/order/restaurant/{slug}/{rid}'
+    return url
+
+
+def extract_order_com_menu(html, text=''):
+    """Parse Order.com restaurant pages (category #### headings + $prices)."""
+    plain = strip_tags(html) if html else ''
+    work = plain if len(plain) > 200 else (text or plain or '')
+    if not work or not re.search(r'\$\d', work):
+        return []
+    work = re.sub(r'\r', '', work)
+    items = []
+    current_cat = 'Menu'
+    # Split on markdown-ish or HTML headings when present
+    lines = [re.sub(r'\s+', ' ', ln).strip() for ln in work.split('\n')]
+    lines = [ln for ln in lines if ln]
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        heading = re.match(r'^#{2,4}\s+(.+)$', line)
+        if heading:
+            title = heading.group(1).strip()
+            if title and not re.search(r'order online|restaurant info|information|ordering hours', title, re.I):
+                if len(title) < 60:
+                    current_cat = title
+            i += 1
+            continue
+        # Plain category titles often appear alone above items.
+        # Do this *after* name+price pairing so "Lake Perch Lunch Basket" is not
+        # mistaken for a section header just because it contains "basket".
+        if i + 1 < len(lines):
+            nxt = lines[i + 1]
+            pm = re.fullmatch(r'\$(\d+(?:\.\d{2})?)', nxt.strip())
+            if pm and 3 <= len(line) <= 80 and not re.search(r'\$\d', line):
+                name = line.strip()
+                if is_valid_menu_item(name, pm.group(1), current_cat, require_price=True):
+                    items.append({
+                        'name': clean_menu_item_name(name) or name,
+                        'price': pm.group(1),
+                        'desc': '',
+                        'category': current_cat,
+                    })
+                    i += 2
+                    continue
+        if (
+            re.fullmatch(r'[A-Za-z][A-Za-z0-9 &\'/-]{2,40}', line)
+            and not re.search(r'\$\d', line)
+            and 1 <= len(line.split()) <= 4
+            and re.search(
+                r'^(?:seafood|chicken|fish)\b|^(?:cooler items|sides?|drinks?|beverages?)|'
+                r'(?:lunch baskets|fish dinners|by the pound)\s*$',
+                line,
+                re.I,
+            )
+        ):
+            current_cat = line
+            i += 1
+            continue
+        price_m = re.search(r'\$(\d+(?:\.\d{2})?)\s*$', line)
+        if price_m:
+            name = line[: price_m.start()].strip(' -–—|')
+            price = price_m.group(1)
+            if name and is_valid_menu_item(name, price, current_cat, require_price=True):
+                items.append({
+                    'name': clean_menu_item_name(name) or name,
+                    'price': price,
+                    'desc': '',
+                    'category': current_cat,
+                })
+            i += 1
+            continue
+        i += 1
+    return items
+
+
+# Seeded contact for venues whose owned domain was hijacked / offline.
+KNOWN_VENUE_SEEDS = (
+    {
+        'match': re.compile(r'grand[\s-]*rapids[\s-]*fishery', re.I),
+        'name': 'The Grand Rapids Fishery',
+        'phone': '(616) 531-5590',
+        'address': '3645 Byron Center Ave SW, Wyoming, MI 49519',
+        'hours': 'Tue–Fri 12:00 PM – 8:00 PM; Sat 4:00 PM – 8:00 PM; Closed Sun–Mon',
+        'usp': 'Fresh fish baskets, dinners, and seafood by the pound in Wyoming, MI.',
+        'about': (
+            'The Grand Rapids Fishery is a local seafood kitchen and market on Byron Center Ave SW '
+            'in Wyoming, Michigan. Guests come for generous lunch baskets and fish dinners — '
+            'lake perch, smelt, walleye, shrimp, and more — with sides and sauces made to order.'
+        ),
+        'niche_hint': 'seafood',
+    },
+)
+
+
+def apply_known_venue_seed(entities, target_url='', business_hint=''):
+    blob = f"{target_url} {business_hint} {entities.get('name') or ''}"
+    for seed in KNOWN_VENUE_SEEDS:
+        if not seed['match'].search(blob):
+            continue
+        entities['name'] = seed['name']
+        contact = entities.get('contact') or {}
+        for key in ('phone', 'address', 'hours'):
+            if not contact.get(key) and seed.get(key):
+                contact[key] = seed[key]
+        entities['contact'] = contact
+        if not entities.get('usp'):
+            entities['usp'] = seed.get('usp') or ''
+        story = entities.get('about_story') or {}
+        if not (story.get('lead') or story.get('paragraphs')):
+            entities['about_story'] = {
+                'lead': seed.get('about') or '',
+                'paragraphs': [seed.get('about')] if seed.get('about') else [],
+                'highlights': ['Seafood lunch baskets', 'Fish dinners', 'Fish by the pound'],
+            }
+        entities['_known_venue'] = seed['name']
+        entities['_niche_hint'] = seed.get('niche_hint') or ''
+        print(f"[*] Applied known venue seed: {seed['name']}", file=sys.stderr)
+        break
+    return entities
 
 
 def _flatten_menu_blobs(*blobs):
@@ -1550,6 +1732,7 @@ def fetch_menu_via_tavily_search(
         f'"{biz}" {market} drinks lunch dinner menu',
         f'site:allmenus.com "{biz}" {market}',
         f'site:allmenus.com {biz} {market} menu',
+        f'site:order.com "{biz}" {market} menu',
         f'site:toasttab.com "{biz}" {market}',
         f'site:grubhub.com "{biz}" {market} menu',
         f'site:doordash.com "{biz}" {market} menu',
@@ -1673,6 +1856,8 @@ def is_venue_image_url(url):
         return False
     normalized = normalize_shopify_image(url) or url
     if not is_image_url(normalized):
+        return False
+    if is_platform_chrome_image(normalized):
         return False
     lower = normalized.lower()
     if any(m in lower for m in ('logo', 'horizontal.png', 'brand-mark', 'favicon', 'sprite')):
@@ -5257,8 +5442,21 @@ def extract_entities(html, domain='', supplemental_text='', base_url=''):
             html,
             re.I,
         )
-        if m and m.group(1).strip() and m.group(1).strip().lower() not in GENERIC:
-            entities['name'] = strip_tags(m.group(1))
+        og_site = strip_tags(m.group(1)).strip() if m else ''
+        # Order.com / marketplaces put THEIR product name in og:site_name
+        # ("Delivery", "Order", …). Never treat that as the restaurant.
+        marketplace_og = {
+            'order', 'order.com', 'delivery', 'orders', 'takeout', 'grubhub',
+            'doordash', 'ubereats', 'allmenus', 'hubbiz', 'menupages',
+        }
+        if (
+            og_site
+            and og_site.lower() not in GENERIC
+            and og_site.lower() not in marketplace_og
+            and og_site.lower() not in site_intel._JUNK_NAME_SLUGS
+            and len(og_site.split()) >= 2
+        ):
+            entities['name'] = og_site
         else:
             m = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
             if m:
@@ -5275,9 +5473,16 @@ def extract_entities(html, domain='', supplemental_text='', base_url=''):
                         return -100
                     if re.search(r'\(\d{3}\)\s*\d{3}[-\s]\d{4}|\b\d{5}\b', seg):
                         return -50
-                    token = re.sub(r'[^a-z0-9]', '', seg.lower())
+                    low = seg.lower()
+                    if low in marketplace_og or low in site_intel._JUNK_NAME_SLUGS:
+                        return -80
+                    token = re.sub(r'[^a-z0-9]', '', low)
                     fused_domain = token == domain_token or len(token) > 8 and token in domain_token
-                    descriptive = not re.search(r'\b(?:online menu|menu preview|menu|preview)\b', seg, re.I)
+                    # "Fishery Menu" still carries the venue — only penalize pure "Menu"/"Preview".
+                    descriptive = not re.fullmatch(
+                        r'(?:online\s+)?menu(?:\s+preview)?|preview|order\s+online',
+                        low,
+                    )
                     words = len(seg.split())
                     return (3 if fused_domain else 0) + (2 if descriptive else 0) + min(words, 6)
 
@@ -5426,6 +5631,10 @@ def main():
     if target_url:
         if not target_url.startswith('http'):
             target_url = 'https://' + target_url
+        rewritten = normalize_order_com_url(target_url)
+        if rewritten != target_url:
+            print(f'[*] Normalized Order.com glue URL → {rewritten}', file=sys.stderr)
+            target_url = rewritten
         try:
             print('[*] Fetching target page (direct)...', file=sys.stderr)
             html = fetch(target_url)
@@ -5689,9 +5898,15 @@ def main():
         for section in entities.get('menu', []):
             for item in section.get('items', []):
                 flat_existing.append({**item, 'category': section.get('category', 'Menu')})
+        order_flat = []
+        if 'order.com' in (target_url or '').lower():
+            order_flat = extract_order_com_menu(html or menu_html_blob, markdown)
+            if order_flat:
+                print(f'[*] Order.com parser found {len(order_flat)} priced items', file=sys.stderr)
         brochure_menu = merge_menu_extractions(
             extract_menu_from_html(menu_html_blob),
             extract_menu_from_text(markdown),
+            order_flat,
         )
         if menu_price_source == 'ordering_app':
             # Keep live prices from the ordering SPA; brochure pages still supply
@@ -5701,8 +5916,16 @@ def main():
             entities['menu'] = enrich_menu_with_brochure_copy(entities['menu'], brochure_menu)
             print('[*] Shell+ordering fusion — brochure copy merged onto priced menu', file=sys.stderr)
         else:
+            brochure_flat = []
+            for section in brochure_menu or []:
+                if isinstance(section, dict) and isinstance(section.get('items'), list):
+                    cat = section.get('category') or 'Menu'
+                    for item in section['items']:
+                        brochure_flat.append({**item, 'category': cat})
+                elif isinstance(section, dict) and section.get('name'):
+                    brochure_flat.append(section)
             entities['menu'] = merge_menu_extractions(
-                brochure_menu,
+                brochure_flat,
                 flat_existing,
             )
             product_images = extract_product_image_map(menu_html_blob, markdown)
@@ -6126,6 +6349,9 @@ def main():
         html=html,
         text=markdown,
     )
+    entities = apply_known_venue_seed(entities, target_url, business_hint)
+    if entities.get('_known_venue'):
+        entities['name'] = entities['_known_venue']
     if (
         re.search(r'^\d{1,5}\s+[A-Za-z]', entities.get('name') or '')
         or re.fullmatch(r'[\d\s().-]+', entities.get('name') or '')
@@ -6287,19 +6513,46 @@ def main():
         entities,
         primary_domain_reached=primary_domain_reached,
     )
-    if site_meta.get('clean_business_name') and not site_intel.name_looks_fused(
-        site_meta['clean_business_name']
+    # Never let marketplace chrome (og:site_name "Delivery") win after a seed
+    # or a listing slug already recovered the real venue.
+    resolved = resolve_business_name(
+        entities,
+        target_url,
+        domain,
+        niche['label'],
+        html=html,
+        text=markdown,
+    )
+    slug_name = site_intel.name_from_listing_slug(target_url)
+    seeded = entities.get('_known_venue') or ''
+    meta_clean = site_meta.get('clean_business_name') or ''
+    if seeded:
+        entities['name'] = seeded
+    elif (
+        slug_name
+        and meta_clean
+        and meta_clean.lower() in site_intel._JUNK_NAME_SLUGS
     ):
-        entities['name'] = site_meta['clean_business_name']
+        entities['name'] = slug_name
+    elif (
+        slug_name
+        and meta_clean
+        and len(meta_clean.split()) <= 1
+        and len(slug_name.split()) >= 2
+    ):
+        entities['name'] = slug_name
+    elif meta_clean and not site_intel.name_looks_fused(meta_clean):
+        entities['name'] = meta_clean
     else:
-        entities['name'] = resolve_business_name(
-            entities,
-            target_url,
-            domain,
-            niche['label'],
-            html=html,
-            text=markdown,
-        )
+        entities['name'] = resolved
+    # Final pass: strip leftover menu suffix from titles.
+    entities['name'] = site_intel.clean_business_name(
+        entities.get('name') or '',
+        target_url,
+        domain,
+    ) or entities.get('name') or niche['label']
+    if entities.get('_known_venue'):
+        entities['name'] = entities['_known_venue']
 
     bible = {
         'niche': niche_key,

@@ -201,22 +201,6 @@ export async function ensureRestaurantWebhook(
   ownerId: string,
 ) {
   const url = `${publicOrigin()}/api/webhooks/stripe/${projectId}`;
-  const created = await stripePost(secret, "/webhook_endpoints", {
-    url,
-    "enabled_events[0]": "checkout.session.completed",
-    "enabled_events[1]": "checkout.session.expired",
-    "enabled_events[2]": "checkout.session.async_payment_failed",
-    description: "Tablr restaurant orders",
-  });
-  if (!created.ok) {
-    if (/already exists|url/i.test(String(created.body?.error?.message || ""))) {
-      return;
-    }
-    throw new Error(created.body?.error?.message || "Could not register Stripe webhook.");
-  }
-  const hookSecret = created.body?.secret;
-  if (typeof hookSecret !== "string" || !hookSecret) return;
-
   const admin = createAdminClient();
   const { data } = await admin
     .from("owner_connections")
@@ -225,8 +209,39 @@ export async function ensureRestaurantWebhook(
     .eq("provider", "stripe")
     .maybeSingle();
   if (!data?.id) return;
+
+  const prevMeta = (data.metadata || {}) as Record<string, unknown>;
+  const created = await stripePost(secret, "/webhook_endpoints", {
+    url,
+    "enabled_events[0]": "checkout.session.completed",
+    "enabled_events[1]": "checkout.session.expired",
+    "enabled_events[2]": "checkout.session.async_payment_failed",
+    description: "Tablr restaurant orders",
+  });
+  if (!created.ok) {
+    const msg = String(created.body?.error?.message || "");
+    if (/already exists|url/i.test(msg)) {
+      // Stripe only returns the signing secret on create. Keep any stored secret
+      // and still record the URL — success-page retrieve fulfills if webhooks fail.
+      await admin
+        .from("owner_connections")
+        .update({
+          metadata: {
+            ...prevMeta,
+            webhook_url: url,
+            webhook_reuse: true,
+          },
+        })
+        .eq("id", data.id);
+      return;
+    }
+    throw new Error(msg || "Could not register Stripe webhook.");
+  }
+  const hookSecret = created.body?.secret;
+  if (typeof hookSecret !== "string" || !hookSecret) return;
+
   const metadata = {
-    ...((data.metadata || {}) as Record<string, unknown>),
+    ...prevMeta,
     webhook_url: url,
     webhook_id: created.body?.id || null,
     webhook_secret_ref: encryptSecret(hookSecret),

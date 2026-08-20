@@ -33,7 +33,10 @@ export async function POST(
   const unlocked = await connectionsUnlockedForProject(id);
   if (!unlocked) {
     return NextResponse.json(
-      { error: "Setup unlocks after Tablr confirms your meeting." },
+      {
+        error:
+          "Connect Stripe after your meeting is confirmed or setup is unlocked.",
+      },
       { status: 403 },
     );
   }

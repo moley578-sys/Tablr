@@ -123,7 +123,7 @@ const SUBTYPE_MOODS = {
   bakery:  ['butterCream', 'rosePatisserie', 'sageLinen', 'linenNoir', 'espressoCream'],
   pizza:   ['charcoalTomato', 'basilCream', 'terracotta', 'smokeEmber', 'inkGold'],
   sushi:   ['inkGold', 'linenNoir', 'midnightBlue', 'sageLinen'],
-  seafood: ['midnightBlue', 'steelAmber', 'inkGold', 'sageLinen'],
+  seafood: ['midnightBlue', 'steelAmber', 'inkGold'],
   diner: ['butterCream', 'linenNoir', 'roastCopper', 'charcoalTomato', 'steelAmber'],
   pub: ['steelAmber', 'hopForest', 'inkGold', 'smokeEmber', 'midnightBlue'],
   thai: ['agaveDusk', 'chiliNoir', 'terracotta', 'inkGold'],
@@ -139,17 +139,47 @@ function buildFromMood(mood, seed) {
   const accentLight = mood.tone === 'light' ? ((seed >> 5) % 6) / 100 - 0.03 : ((seed >> 5) % 8) / 100 - 0.02;
   const accent = rotateColor(mood.accent, hueDelta, accentLight);
   const primary = rotateColor(mood.primary, Math.round(hueDelta * 0.6), 0);
+  let muted = mood.muted;
+  if (mood.tone === 'light') {
+    muted = ensureMutedContrast(mood.muted, mood.bg);
+  }
   return {
     bg: mood.bg,
     surface: mood.surface,
     primary,
     accent,
     text: mood.text,
-    muted: mood.muted,
+    muted,
     line: rgba(accent, mood.tone === 'light' ? 0.28 : 0.2),
     tone: mood.tone,
     mood_source: 'engine',
   };
+}
+
+/** Keep body/muted text at ~4.5:1 against light backgrounds. */
+function ensureMutedContrast(mutedHex, bgHex) {
+  const m = hexToRgb(mutedHex);
+  const b = hexToRgb(bgHex);
+  if (!m || !b) return mutedHex;
+  const lum = (c) => {
+    const s = [c.r, c.g, c.b].map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2];
+  };
+  let out = { ...m };
+  let guard = 0;
+  while (guard < 8 && (lum(b) + 0.05) / (lum(out) + 0.05) < 4.5) {
+    out = {
+      r: Math.max(0, Math.round(out.r * 0.82)),
+      g: Math.max(0, Math.round(out.g * 0.82)),
+      b: Math.max(0, Math.round(out.b * 0.82)),
+    };
+    guard += 1;
+  }
+  const toHex = (n) => n.toString(16).padStart(2, '0');
+  return `#${toHex(out.r)}${toHex(out.g)}${toHex(out.b)}`;
 }
 
 function normalizeExtracted(extracted) {
@@ -291,8 +321,19 @@ function resolvePalette({
   const accentUsable = isUsableAccent(extracted.accent);
   const hasBase = !!extracted.bg && !!hexToRgb(extracted.bg);
   const seed = hashSeed(`${businessName}::palette::${subtype}::${salt}`);
-  const preferLight = thirdParty && (subtype === 'diner' || subtype === 'bakery' || subtype === 'coffee');
+  const preferLight =
+    thirdParty &&
+    (subtype === 'diner' || subtype === 'bakery' || subtype === 'coffee') &&
+    subtype !== 'seafood';
   const geminiVenue = usedGemini && accentUsable && hasBase;
+
+  // Marketplace pages (Order.com, Hubbiz) paint their own chrome orange/cream —
+  // never treat that as the restaurant's brand colors.
+  if (thirdParty && subtype === 'seafood') {
+    const moods = SUBTYPE_MOODS.seafood || SUBTYPE_MOODS.default;
+    const mood = MOODS[moods[seed % moods.length]] || MOODS.midnightBlue;
+    return { ...buildFromMood(mood, seed), mood_source: 'seafood-third-party' };
+  }
 
   if ((!thirdParty || geminiVenue) && accentUsable && hasBase) {
     const pal = normalizeExtracted(extracted);
@@ -300,7 +341,7 @@ function resolvePalette({
     return pal;
   }
 
-  const venueTheme = composeFromSourceColors(colors, subtype);
+  const venueTheme = !thirdParty ? composeFromSourceColors(colors, subtype) : null;
   if (venueTheme) {
     return { ...venueTheme, mood_source: 'venue-swatches' };
   }
@@ -308,8 +349,16 @@ function resolvePalette({
   if (thirdParty || (!accentUsable && !hasBase)) {
     const moods = SUBTYPE_MOODS[subtype] || SUBTYPE_MOODS.default;
     const lightKeys = moods.filter((k) => MOODS[k] && MOODS[k].tone === 'light');
-    const pool = preferLight && lightKeys.length ? lightKeys : moods;
-    const mood = MOODS[pool[seed % pool.length]] || MOODS.butterCream;
+    const darkKeys = moods.filter((k) => MOODS[k] && MOODS[k].tone === 'dark');
+    // Aggregator chrome is usually light/cream — prefer dark cuisine moods so
+    // body copy stays readable on the generated site.
+    const pool =
+      preferLight && lightKeys.length
+        ? lightKeys
+        : darkKeys.length
+          ? darkKeys
+          : moods;
+    const mood = MOODS[pool[seed % pool.length]] || MOODS.midnightBlue;
     return buildFromMood(mood, seed);
   }
 

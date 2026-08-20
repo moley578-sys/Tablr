@@ -14,6 +14,7 @@ export async function POST(
 
   const started = await startProjectBuild({
     projectId: id,
+    force: true,
   });
   if ("error" in started) {
     return NextResponse.json({ error: started.error }, { status: started.status });

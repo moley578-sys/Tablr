@@ -11,7 +11,8 @@ import {
 } from "@/lib/projects/display-name";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentDomain, toPublic } from "@/lib/domains/service";
-import { BETA_TIMEZONE, betaApprovalCountsAsPaid } from "@/lib/beta/config";
+import { betaApprovalCountsAsPaid } from "@/lib/beta/config";
+import { buildPriceForProject } from "@/lib/pricing";
 import { healBetaApprovedProject } from "@/lib/projects/unlock-setup";
 import { canonicalPreviewPath, canonicalPreviewUrl } from "@/lib/previews/persist";
 import { isLocalPublicOrigin, publicSiteUrl, vercelSiteHost, vercelSiteName } from "@/lib/site-url";
@@ -236,6 +237,10 @@ export default async function AdminProjectPage({
               hasPurchase={Boolean(purchase)}
               meetingStatus={appointment?.status ?? null}
               skipBuildPayment={betaApprovalCountsAsPaid()}
+              buildPriceLabel={buildPriceForProject({
+                restaurantName: restaurantName,
+                sourceUrl: project.source_url,
+              }).label}
             />
           </div>
         </section>

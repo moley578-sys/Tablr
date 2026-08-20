@@ -250,6 +250,47 @@
             "intro": "Questions about the menu, happy hour, or a large party? Call the bar.",
             "form_placeholder": "Hours, parties, or a question for the bar"
           }
+        },
+        "seafood": {
+          "layout": "cinematic",
+          "fonts": {
+            "heading": "Fraunces",
+            "body": "Source Sans 3",
+            "google_url": "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600&display=swap"
+          },
+          "palette": {
+            "bg": "#0D1017",
+            "surface": "#151A24",
+            "primary": "#1E3A5F",
+            "accent": "#E4A34A",
+            "text": "#EDF2F7",
+            "muted": "#93A2B4",
+            "line": "rgba(228,163,74,0.22)"
+          },
+          "hero": {
+            "eyebrow": "Fresh Seafood",
+            "primary_cta": "Order Ahead",
+            "secondary_cta": "View the Menu"
+          },
+          "reservation": {
+            "heading": "Visit the Fishery",
+            "subheading": "Lunch baskets, fish dinners, and seafood by the pound — call ahead for large orders.",
+            "cta": "Get Directions"
+          },
+          "menu_label": "Seafood Menu",
+          "menu_category_order": [
+            "Seafood Lunch Baskets",
+            "Chicken Lunch Baskets",
+            "Fish Dinners",
+            "Fish By The Pound",
+            "Sides",
+            "Cooler Items",
+            "Drinks"
+          ],
+          "contact": {
+            "intro": "Call for today's catch, large orders, or questions about baskets and dinners.",
+            "form_placeholder": "Order question, large party, or catering"
+          }
         }
       },
       "reservation": {

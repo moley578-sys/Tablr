@@ -94,13 +94,13 @@ export function friendlyStatusCopy(status: string): string {
     admin_review: "Meeting confirmed — review the preview",
     approved: isBetaActive()
       ? "Approved — finish Stripe, GitHub, and domain"
-      : "Preview approved — waiting on the $250 payment",
+      : "Preview approved — waiting on cash payment",
     payment_pending: isBetaActive()
       ? "Approved — finish setup"
-      : "Waiting for the $250 cash payment",
+      : "Waiting for the cash payment",
     awaiting_payment: isBetaActive()
       ? "Approved — finish setup"
-      : "Waiting for the $250 cash payment",
+      : "Waiting for the cash payment",
     payment_verified: "Payment received — finishing setup",
     paid: "Payment received — finishing setup",
     setup: "Connecting Stripe, GitHub, and the domain",
