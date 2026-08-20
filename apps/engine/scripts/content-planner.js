@@ -136,9 +136,9 @@ const CUISINE_BANKS = {
     voice: ['oven', 'proofing', 'bakery case'],
   },
   pizza: {
-    nouns: ['pizza', 'hand-tossed pies', 'wood-fired pizza'],
-    focus: ['pies', 'slices', 'shareable plates'],
-    voice: ['oven', 'dough', 'pie'],
+    nouns: ['food', 'dishes made to order', 'kitchen classics'],
+    focus: ['favorites', 'daily specials', 'made-to-order plates'],
+    voice: ['kitchen', 'dining room', 'table'],
   },
   pub: {
     nouns: ['bar food', 'grill classics', 'pub fare'],

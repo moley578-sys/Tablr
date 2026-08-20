@@ -2527,6 +2527,12 @@ def _call_gemini_json(body, api_key, deadline_seconds=90):
 
 def fetch_gemini_menu_research(entities, api_key, target_url='', source_snippets=''):
     """Ask Gemini for additional items publicly listed for THIS venue only."""
+    if entities.get('_static_menu') or entities.get('_static_menu_slug'):
+        print('[*] Gemini menu research skipped — static menu lock', file=sys.stderr)
+        return []
+    if 'seafood' in menu_cuisine_signals(entities):
+        print('[*] Gemini menu research skipped — seafood venue uses source menu only', file=sys.stderr)
+        return []
     api_key = (api_key or '').strip()
     if not api_key:
         print('[!] Gemini menu research skipped — no GEMINI_API_KEY', file=sys.stderr)
@@ -5854,6 +5860,107 @@ def build_palette(niche_key, brand_colors):
     return base
 
 
+def write_curated_static_bible(seed, target_url, requested_domain):
+    """Authoritative Brand Bible for curated venues — no scrape, no Gemini, no Tavily."""
+    slug = seed.get('static_menu_slug') or ''
+    menu = load_static_menu(slug)
+    if not menu:
+        raise SystemExit(f'[!] Static menu missing for slug={slug}')
+    niche_key = 'food'
+    niche = NICHES[niche_key]
+    palette = dict((niche.get('subtype_profiles') or {}).get('seafood', {}).get('palette') or niche['palette'])
+    about = seed.get('about') or ''
+    entities = {
+        'name': seed['name'],
+        'usp': seed.get('usp') or '',
+        'services': ['Lunch baskets', 'Fish dinners', 'Fish by the pound', 'Sides'],
+        'contact': {
+            'phone': seed.get('phone') or '',
+            'email': '',
+            'address': seed.get('address') or '',
+            'hours': seed.get('hours') or '',
+        },
+        'menu': menu,
+        'images': [],
+        'trust_stats': [],
+        'about_story': {
+            'lead': about,
+            'paragraphs': [about] if about else [],
+            'highlights': ['Seafood lunch baskets', 'Fish dinners', 'Fish by the pound'],
+        },
+        'product_images': [],
+        'locations': [],
+        '_known_venue': seed['name'],
+        '_niche_hint': seed.get('niche_hint') or 'seafood',
+        '_static_menu': True,
+        '_static_menu_slug': slug,
+    }
+    item_count = sum(len(s.get('items') or []) for s in menu)
+    bible = {
+        'niche': niche_key,
+        'detected_industry': niche_key,
+        'niche_label': niche['label'],
+        'tax': {'mode': 'unknown', 'rate': None, 'source': 'static'},
+        'requested_domain': requested_domain,
+        'target_url': target_url,
+        'requested_url': target_url,
+        'source_url': target_url,
+        'source_site': site_intel.classify_source_site(target_url, False),
+        'palette': palette,
+        'source_colors': [],
+        'brand_entities': entities,
+        'menu': menu,
+        'extraction': {
+            'method': 'static_menu',
+            'used_firecrawl': False,
+            'used_jina': False,
+            'used_tavily': False,
+            'used_gemini': False,
+            'api_usage': {
+                'direct': False,
+                'jina': False,
+                'firecrawl': False,
+                'tavily': False,
+                'gemini': False,
+                'ordering_app': False,
+            },
+            'stylesheets_scanned': False,
+            'brand_color_found': False,
+            'contact_found': True,
+            'menu_items_found': item_count,
+            'menu_price_source': 'static',
+            'static_menu': True,
+            'static_menu_slug': slug,
+            'menu_locations': [],
+            'primary_domain_reached': False,
+            'identity_verified': True,
+            'content_source_host': urlparse(target_url or '').netloc.replace('www.', ''),
+        },
+    }
+    output_path = os.path.join(os.getcwd(), 'brand_colors.json')
+    with open(output_path, 'w', encoding='utf-8') as f:
+        json.dump(bible, f, indent=2)
+    print(
+        f'[✓] STATIC MENU ONLY — skipped scrape/research. '
+        f'name="{entities["name"]}" items={item_count} source={slug}',
+        file=sys.stderr,
+    )
+    print(json.dumps(bible))
+
+
+def match_known_venue_seed(target_url='', business_hint='', name='', address='', phone=''):
+    blob = f'{target_url} {business_hint} {name} {address} {phone}'
+    for seed in KNOWN_VENUE_SEEDS:
+        if not seed['match'].search(blob):
+            continue
+        require_any = seed.get('require_any') or ()
+        if require_any and not any(rx.search(blob) for rx in require_any):
+            continue
+        if seed.get('static_menu_slug'):
+            return seed
+    return None
+
+
 def main():
     target_url = sys.argv[1].strip() if len(sys.argv) > 1 else ''
     if target_url and not target_url.startswith('http'):
@@ -5898,6 +6005,14 @@ def main():
         if rewritten != target_url:
             print(f'[*] Normalized Order.com glue URL → {rewritten}', file=sys.stderr)
             target_url = rewritten
+
+    # Hard stop: curated venues never enter the scrape/Gemini/Tavily menu pipeline.
+    static_seed = match_known_venue_seed(target_url, business_hint)
+    if static_seed:
+        write_curated_static_bible(static_seed, target_url, requested_domain)
+        return
+
+    if target_url:
         try:
             print('[*] Fetching target page (direct)...', file=sys.stderr)
             html = fetch(target_url)

@@ -199,16 +199,16 @@
         "pizza": {
           "layout": "editorial",
           "hero": {
-            "eyebrow": "Wood-Fired & Hand-Tossed",
+            "eyebrow": "Made to Order",
             "primary_cta": "Order Online",
             "secondary_cta": "View Menu"
           },
           "reservation": {
             "heading": "Visit Us",
-            "subheading": "Dine in, carry out, or order ahead. Fresh pies made to order.",
+            "subheading": "Dine in, carry out, or order ahead.",
             "cta": "Get Directions"
           },
-          "menu_label": "Pizza & Plates"
+          "menu_label": "Menu"
         },
         "bakery": {
           "layout": "bistro",
