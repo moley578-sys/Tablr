@@ -1383,16 +1383,21 @@ def is_directory_menu_html(html):
 def resolve_business_name(entities, target_url, domain, niche_label):
     """Prefer cleaned names; recover from listing slug before junk title segments."""
     raw = (entities.get('name') or '').strip()
-    cleaned = site_intel.clean_business_name(raw, target_url, domain)
-    if cleaned:
-        return cleaned
     slug_name = site_intel.name_from_listing_slug(target_url)
+    cleaned = site_intel.clean_business_name(raw, target_url, domain)
+    if cleaned and cleaned.lower() not in site_intel._JUNK_NAME_SLUGS:
+        return cleaned
     if slug_name:
-        slug_clean = site_intel.clean_business_name(slug_name, target_url, domain)
-        if slug_clean:
-            return slug_clean
         return slug_name
-    if raw and not re.search(r'^\d{1,5}\s+[A-Za-z]', raw) and not re.fullmatch(r'[\d\s().-]+', raw):
+    hinted = humanize_domain(domain)
+    if hinted and hinted.lower() not in site_intel._JUNK_NAME_SLUGS:
+        return hinted
+    if (
+        raw
+        and raw.lower() not in site_intel._JUNK_NAME_SLUGS
+        and not re.search(r'^\d{1,5}\s+[A-Za-z]', raw)
+        and not re.fullmatch(r'[\d\s().-]+', raw)
+    ):
         return raw
     return niche_label
 
@@ -1407,6 +1412,8 @@ def fetch_menu_via_tavily_search(business_name, tavily_key, api_usage=None, mark
     market = market_hint or infer_market_hint(domain=source_domain)
     queries = [
         f'"{biz}" {market} menu prices',
+        f'"{biz}" {market} drinks menu',
+        f'site:allmenus.com "{biz}" {market}',
         f'site:toasttab.com "{biz}" {market}',
         f'site:grubhub.com "{biz}" {market} menu',
         f'site:doordash.com "{biz}" {market} menu',
@@ -1426,7 +1433,7 @@ def fetch_menu_via_tavily_search(business_name, tavily_key, api_usage=None, mark
             if not any(x in lower for x in (
                 'grubhub', 'doordash', 'ubereats', 'menupages', 'allmenus',
                 'menucollectors', 'checkle', 'singleplatform', 'toasttab',
-                'order.online', 'ordering.', 'clover', 'olo.com',
+                'order.online', 'ordering.', 'clover', 'olo.com', 'hub.biz',
             )):
                 continue
             try:
@@ -2155,7 +2162,27 @@ def count_menu_items(entities, valid_only=True):
     return total
 
 
-def extraction_gaps(entities, niche_default_usp=''):
+def menu_looks_incomplete(entities):
+    """True when a listing menu is breakfast-only or missing drinks/sides."""
+    sections = entities.get('menu') or []
+    cats = ' '.join(str(s.get('category') or '') for s in sections).lower()
+    names = ' '.join(
+        str(i.get('name') or '')
+        for s in sections
+        for i in (s.get('items') or [])
+    ).lower()
+    blob = f'{cats} {names}'
+    has_breakfast = bool(re.search(r'breakfast|omelette|omelet|pancake|toast|hash', blob))
+    has_drinks = bool(re.search(r'\b(?:drink|drinks|beverage|coffee|juice|soda|milkshake|tea)\b', blob))
+    has_lunch = bool(re.search(r'\b(?:lunch|burger|sandwich|dinner|entree|entrée|salad|wrap)\b', blob))
+    count = count_menu_items(entities, valid_only=True)
+    if count < 8:
+        return True
+    if has_breakfast and not has_lunch and not has_drinks:
+        return True
+    if count >= 4 and not has_drinks:
+        return True
+    return False
     usp = entities.get('usp') or ''
     return {
         'menu': count_menu_items(entities, valid_only=True) < 8,
@@ -2254,6 +2281,34 @@ def is_valid_phone(raw):
     if len(digits) == 11 and digits.startswith('1'):
         return is_valid_phone(digits[1:])
     return False
+
+
+_STATE_AREA_CODES = {
+    'MI': {'231', '248', '269', '313', '517', '586', '616', '734', '810', '906', '947', '989'},
+    'NE': {'308', '402', '531'},
+    'OH': {'216', '220', '234', '330', '380', '419', '440', '513', '567', '614', '740', '937'},
+    'IN': {'219', '260', '317', '463', '574', '765', '812', '930'},
+    'IL': {'217', '224', '309', '312', '331', '618', '630', '708', '773', '779', '815', '847', '872'},
+    'WI': {'262', '274', '414', '534', '608', '715', '920'},
+}
+
+
+def phone_matches_address_state(phone, address):
+    """Drop directory support numbers that don't match the venue's state."""
+    addr = str(address or '')
+    m = re.search(r',\s*([A-Z]{2})\s+\d{5}', addr)
+    if not m:
+        return True
+    state = m.group(1)
+    codes = _STATE_AREA_CODES.get(state)
+    if not codes:
+        return True
+    digits = re.sub(r'\D', '', phone or '')
+    if len(digits) == 11 and digits.startswith('1'):
+        digits = digits[1:]
+    if len(digits) != 10:
+        return True
+    return digits[:3] in codes
 
 
 def sanitize_address(addr):
@@ -2637,6 +2692,19 @@ def extract_listing_profile(html, text='', url=''):
         candidate = re.sub(r'\s+', ' ', candidate)
         if is_plausible_address(candidate):
             profile['address'] = sanitize_address(candidate)
+
+    phones = []
+    for m in re.finditer(
+        r'(?<![\d.])(?:\+1[\s.-]?)?(?:\(([2-9]\d{2})\)|([2-9]\d{2}))[\s.-](\d{3})[\s.-](\d{4})(?!\d)',
+        blob,
+    ):
+        area = m.group(1) or m.group(2)
+        formatted = format_phone(f'({area}) {m.group(3)}-{m.group(4)}')
+        if formatted and formatted not in phones:
+            phones.append(formatted)
+    if phones:
+        matching = [p for p in phones if phone_matches_address_state(p, profile.get('address') or '')]
+        profile['phone'] = matching[0] if matching else ''
 
     year_m = re.search(
         r'(?:established in|year started:?|founded in|since)\s*(19\d{2}|20[0-2]\d)',
@@ -5263,12 +5331,13 @@ def main():
                 print(f'[!] Gemini menu vision error: {e}', file=sys.stderr)
 
         gaps = extraction_gaps(entities, niche['hero']['subheadline'])
+        incomplete_menu = menu_looks_incomplete(entities)
         if (
             menu_price_source != 'ordering_app'
-            and gaps['menu']
             and tavily_key
-            and count_menu_items(entities, valid_only=True) < 8
+            and (gaps['menu'] or incomplete_menu)
         ):
+            print('[*] Listing menu looks incomplete — searching other menus...', file=sys.stderr)
             tavily_result = fetch_menu_via_tavily_search(
                 entities.get('name') or business_hint,
                 tavily_key,

@@ -100,7 +100,7 @@ Wyoming,MI 49509 - Kent County
 Established in 1994, Shellies Kitchen is located at 1140 Burton St SW in Wyoming, MI - Kent County and is a business listed in the categories Restaurants/Food & Dining.
 """
 hub = eb.extract_listing_profile('', HUB_SAMPLE, 'https://shelleys-kitchen.hub.biz/')
-check('hub phone', hub['phone'], '(402) 878-6678')
+check('hub phone rejected out-of-state', hub['phone'], '')
 check('hub year', hub['year_started'], '1994')
 check('hub address has burton', '1140 Burton' in (hub['address'] or ''), True)
 check('hub about kept', 'Established in 1994' in (hub['about'] or ''), True)
@@ -156,7 +156,17 @@ print('[site-intelligence] listing slug name')
 check(
     'allmenus slug resolves to restaurant name',
     si.name_from_listing_slug('https://www.allmenus.com/mi/wyoming/665141-agons-restaurant/menu/'),
-    "Agon's",
+    "Agon's Restaurant",
+)
+check(
+    'hubbiz subdomain is the venue name',
+    si.name_from_listing_slug('https://shelleys-kitchen.hub.biz/app/online-menu'),
+    "Shelley's Kitchen",
+)
+check(
+    'online path slug is not the name',
+    si.name_from_listing_slug('https://example.com/app/online-menu'),
+    '',
 )
 
 if failures:

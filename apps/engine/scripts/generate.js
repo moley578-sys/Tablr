@@ -436,6 +436,21 @@ function buildDisplayUsp(subtype) {
     ? parseCityFromAddress(resolvedContact.address)
     : '';
   const place = loc ? ` in ${loc}` : '';
+  const items = flattenMenuItems();
+  const names = items.map((i) => String(i.name || '')).join(' ');
+  const cats = items.map((i) => String(i.category || '')).join(' ');
+  const blob = `${names} ${cats}`.toLowerCase();
+  const breakfastLed = /\b(breakfast|omelette|omelet|pancake|toast|hash brown)\b/.test(blob);
+  const featured = items
+    .map((i) => i.name)
+    .filter((n) => n && n.length > 2)
+    .slice(0, 3);
+  if (breakfastLed && featured.length >= 2) {
+    return `${businessName} is a morning kitchen${place} — ${featured.slice(0, 2).join(', ')}${featured[2] ? `, and ${featured[2]}` : ''}, cooked to order.`;
+  }
+  if (breakfastLed) {
+    return `${businessName} cooks breakfast${place} the way a diner should: eggs to order, omelettes, and toast that actually matters.`;
+  }
   if (subtype === 'mexican') {
     return `${businessName} brings tacos, burritos, and plates made to order${place} — house salsas and seasoned meats, not a one-size-fits-all plate.`;
   }
@@ -3018,12 +3033,22 @@ function cuisineDescriptor() {
         kind: 'brewery and taproom',
         specialties: 'house-brewed beer and a scratch kitchen',
       };
-    default:
+    default: {
+      const items = flattenMenuItems();
+      const blob = items.map((i) => `${i.name} ${i.category}`).join(' ').toLowerCase();
+      if (/\b(breakfast|omelette|pancake|toast)\b/.test(blob)) {
+        return {
+          noun: 'breakfast',
+          kind: 'neighborhood breakfast kitchen',
+          specialties: 'omelettes, eggs to order, and breakfast sandwiches',
+        };
+      }
       return {
         noun: 'great food',
         kind: 'neighborhood restaurant',
         specialties: 'dishes made fresh to order',
       };
+    }
   }
 }
 

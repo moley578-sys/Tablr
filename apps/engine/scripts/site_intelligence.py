@@ -166,8 +166,44 @@ def is_ordering_platform_host(host: str) -> bool:
     return _host_matches(host, ORDERING_PLATFORM_HOSTS)
 
 
+_JUNK_NAME_SLUGS = {
+    'online', 'app', 'menu', 'preview', 'listing', 'business', 'store',
+    'location', 'index', 'home', 'about', 'contact', 'www',
+}
+
+
+def _title_from_hyphen_slug(slug: str) -> str:
+    slug = (slug or '').lower().strip('-')
+    if slug in _JUNK_NAME_SLUGS or slug.isdigit() or len(slug) < 3:
+        return ''
+    words = [w for w in slug.split('-') if w and w not in {'menu', 'mi', 'www', 'app', 'online'}]
+    if not words:
+        return ''
+    titled = []
+    for i, word in enumerate(words):
+        if i == 0 and word.endswith('s') and len(word) > 4 and word not in {
+            'tacos', 'eggs', 'wings', 'fries', 'hours',
+        }:
+            titled.append(f"{word[:-1].capitalize()}'s")
+        else:
+            titled.append(word.capitalize())
+    return ' '.join(titled)
+
+
+def name_from_listing_host(target_url: str) -> str:
+    """Hubbiz-style `{slug}.hub.biz` subdomains carry the real venue name."""
+    host = _host(target_url)
+    match = re.match(r'^([a-z0-9-]+)\.(?:hub\.biz|hubbiz\.com|hubbiz\.net)$', host)
+    if not match:
+        return ''
+    return _title_from_hyphen_slug(match.group(1))
+
+
 def name_from_listing_slug(target_url: str) -> str:
     """Turn allmenus/hub.biz path slugs into a readable restaurant name."""
+    from_host = name_from_listing_host(target_url)
+    if from_host:
+        return from_host
     path = urlparse(str(target_url or '')).path
     match = re.search(r'/([0-9]+-)?([a-z0-9-]+)/menu', path, re.I)
     if not match:
@@ -175,15 +211,7 @@ def name_from_listing_slug(target_url: str) -> str:
     if not match:
         return ''
     slug = (match.group(2) or '').lower().strip('-')
-    slug = re.sub(r'-(?:menu|restaurant|bar|grill|cafe|kitchen|store|location)$', '', slug)
-    if len(slug) < 3 or slug.isdigit():
-        return ''
-    words = [w for w in slug.split('-') if w and w not in {'menu', 'restaurant', 'mi', 'wyoming'}]
-    if not words:
-        return ''
-    if len(words) == 1 and words[0].endswith('s') and len(words[0]) > 4:
-        return f"{words[0][:-1].capitalize()}'s"
-    return ' '.join(w.capitalize() for w in words)
+    return _title_from_hyphen_slug(slug)
 
 
 def clean_business_name(name: str, target_url: str = '', domain: str = '') -> str:
@@ -212,6 +240,8 @@ def clean_business_name(name: str, target_url: str = '', domain: str = '') -> st
         n = n[:-5].strip()
     if re.fullmatch(r'[\d\s().-]+', n or ''):
         return ''
+    if n.lower() in _JUNK_NAME_SLUGS or n.lower() in {'online menu', 'menu preview'}:
+        return name_from_listing_slug(target_url) or ''
     return n.strip()
 
 
