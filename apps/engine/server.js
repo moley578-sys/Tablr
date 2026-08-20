@@ -253,6 +253,12 @@ app.post('/api/pipeline/stage/:id', async (req, res) => {
           /hello@|example\.com|ordercounter\.com|weebly\.com|allmenus\.com|hubbiz\.com|grubhub\.com|doordash\.com|ubereats\.com/i.test(
             rawEmail,
           );
+        const sourceUrl =
+          brandData.target_url ||
+          brandData.source_url ||
+          brandData.requested_url ||
+          url ||
+          '';
         const genEnv = {
           ...process.env,
           ...apiKeys,
@@ -260,6 +266,8 @@ app.post('/api/pipeline/stage/:id', async (req, res) => {
           USP: brandData.brand_entities?.usp || '',
           CONTACT_EMAIL: fakeEmail ? '' : rawEmail,
           FORMSPREE_HASH: req.body.formspree_hash || '',
+          SOURCE_URL: sourceUrl,
+          TARGET_URL: sourceUrl,
         };
 
         const { stdout: genStdout } = await runScript(
@@ -820,10 +828,18 @@ app.post('/api/remote-build', async (req, res) => {
       brandData.brand_entities?.name ||
       brandData.niche_label ||
       'Your Business';
+    const sourceUrl =
+      brandData.target_url ||
+      brandData.source_url ||
+      brandData.requested_url ||
+      url ||
+      '';
     const genEnv = {
       ...env,
       BUSINESS_NAME: businessName,
       USP: brandData.brand_entities?.usp || '',
+      SOURCE_URL: sourceUrl,
+      TARGET_URL: sourceUrl,
     };
     await withHeartbeat(
       'generating',

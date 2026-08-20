@@ -268,7 +268,8 @@
             "line": "rgba(228,163,74,0.22)"
           },
           "hero": {
-            "eyebrow": "Fresh Seafood",
+            "eyebrow": "Wyoming Fish Fry",
+            "subheadline": "Wyoming, MI fish fry — smelt, ocean perch, walleye, and catfish lunch baskets and dinners fried to order on Byron Center Ave.",
             "primary_cta": "Order Ahead",
             "secondary_cta": "View the Menu"
           },
@@ -279,13 +280,10 @@
           },
           "menu_label": "Seafood Menu",
           "menu_category_order": [
-            "Seafood Lunch Baskets",
-            "Chicken Lunch Baskets",
+            "Lunch Baskets",
             "Fish Dinners",
             "Fish By The Pound",
-            "Sides",
-            "Cooler Items",
-            "Drinks"
+            "Sides"
           ],
           "contact": {
             "intro": "Call for today's catch, large orders, or questions about baskets and dinners.",
@@ -309,31 +307,7 @@
         ],
         "services_note": "Dinner served Tue–Sun · 5:00pm–10:30pm · Bar opens at 4:00pm"
       },
-      "menu": [
-        {
-          "category": "To Start",
-          "items": [
-            { "name": "Wood-Oven Focaccia", "desc": "Cultured butter, sea salt, rosemary", "price": "12" },
-            { "name": "Heirloom Tomato", "desc": "Burrata, basil oil, aged balsamic", "price": "18" },
-            { "name": "Hand-Cut Tartare", "desc": "Grass-fed beef, egg yolk, grilled sourdough", "price": "21" }
-          ]
-        },
-        {
-          "category": "Mains",
-          "items": [
-            { "name": "Saffron Risotto", "desc": "Carnaroli rice, parmesan, brown butter", "price": "29" },
-            { "name": "Dry-Aged Ribeye", "desc": "Confit potato, charred allium, bordelaise", "price": "46" },
-            { "name": "Line-Caught Branzino", "desc": "Fennel, citrus, salsa verde", "price": "38" }
-          ]
-        },
-        {
-          "category": "To Finish",
-          "items": [
-            { "name": "Dark Chocolate Tart", "desc": "Salted caramel, creme fraiche", "price": "14" },
-            { "name": "Seasonal Sorbet", "desc": "Three scoops, market fruit", "price": "11" }
-          ]
-        }
-      ],
+      "menu": [],
       "value_propositions": [
         "Menu-first design that makes the food the hero and drives reservations, not just clicks.",
         "Frictionless mobile booking that captures covers the moment a guest is hungry.",

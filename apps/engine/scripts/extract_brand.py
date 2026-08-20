@@ -1730,13 +1730,14 @@ KNOWN_VENUE_SEEDS = (
         'address': '3645 Byron Center Ave SW, Wyoming, MI 49519',
         'hours': 'Tue–Fri 12:00 PM – 8:00 PM; Sat 4:00 PM – 8:00 PM; Closed Sun–Mon',
         'usp': (
-            'Lake perch, smelt, walleye, and catfish — lunch baskets and fish dinners '
-            'fried to order on Byron Center Ave in Wyoming, MI.'
+            'Wyoming, MI fish fry — smelt, ocean perch, walleye, and catfish '
+            'lunch baskets and dinners fried to order on Byron Center Ave.'
         ),
         'about': (
-            'The Grand Rapids Fishery is a local seafood kitchen and market on Byron Center Ave SW '
-            'in Wyoming, Michigan. Guests come for generous lunch baskets and fish dinners — '
-            'smelt, ocean perch, walleye, catfish, and clam strips — with sides and sauces made to order.'
+            'The Grand Rapids Fishery is a seafood kitchen and market on Byron Center Ave SW '
+            'in Wyoming, Michigan. Regulars come for lunch baskets and fish dinners — '
+            'smelt, ocean perch, walleye, catfish, and clam strips — with fries, rings, '
+            'and house sauces made when you order.'
         ),
         'niche_hint': 'seafood',
         'static_menu_slug': 'grand-rapids-fishery',
@@ -1793,6 +1794,21 @@ def apply_known_venue_seed(entities, target_url='', business_hint=''):
                 )
         print(f"[*] Applied known venue seed: {seed['name']}", file=sys.stderr)
         break
+    return entities
+
+
+def reapply_static_venue_lock(entities, target_url='', business_hint=''):
+    """Restore curated venue identity + static menu after extract_entities wipes state."""
+    before = bool(entities.get('_static_menu'))
+    entities = apply_known_venue_seed(entities, target_url, business_hint)
+    if entities.get('_known_venue'):
+        entities['name'] = entities['_known_venue']
+    if entities.get('_static_menu') and entities.get('_static_menu_slug'):
+        pinned = load_static_menu(entities['_static_menu_slug'])
+        if pinned:
+            entities['menu'] = pinned
+        if not before:
+            print('[*] Static venue lock restored after entity refresh', file=sys.stderr)
     return entities
 
 
@@ -2252,11 +2268,13 @@ def enrich_from_venue_source(entities, tavily_key='', firecrawl_key='', api_usag
         for section in entities.get('menu', [])
         for item in section.get('items', [])
     ]
-    entities['menu'] = merge_menu_extractions(
-        flat_menu,
-        extract_menu_from_html(html),
-        extract_menu_from_text(text),
-    )
+    # Never let scraped HTML overwrite a curated static menu lock.
+    if not entities.get('_static_menu'):
+        entities['menu'] = merge_menu_extractions(
+            flat_menu,
+            extract_menu_from_html(html),
+            extract_menu_from_text(text),
+        )
     return entities
 
 
@@ -2891,7 +2909,11 @@ def menu_looks_incomplete(entities):
 def extraction_gaps(entities, niche_default_usp=''):
     usp = entities.get('usp') or ''
     return {
-        'menu': count_menu_items(entities, valid_only=True) < 8,
+        'menu': (
+            False
+            if entities.get('_static_menu')
+            else count_menu_items(entities, valid_only=True) < 8
+        ),
         'contact': not any((entities.get('contact') or {}).values()),
         'copy': (
             not usp
@@ -6009,12 +6031,21 @@ def main():
             fetch_method = 'firecrawl'
             api_usage['firecrawl'] = True
             entities = extract_entities(html, domain, markdown, base_url=target_url)
+            entities = reapply_static_venue_lock(entities, target_url, business_hint)
+            static_menu_locked = bool(entities.get('_static_menu'))
+            if static_menu_locked:
+                menu_price_source = 'static'
             gaps = extraction_gaps(entities, niche['hero']['subheadline'])
         except Exception as e:
             print(f'[!] Firecrawl retry error: {e}', file=sys.stderr)
 
     # Empty extraction after Firecrawl — force Jina + Tavily before giving up
-    if (not directory_host) and target_url and count_menu_items(entities, valid_only=True) < 2:
+    if (
+        (not directory_host)
+        and (not static_menu_locked)
+        and target_url
+        and count_menu_items(entities, valid_only=True) < 2
+    ):
         empty_site = (
             not entities.get('images')
             and not any((entities.get('contact') or {}).values())
@@ -6027,6 +6058,10 @@ def main():
                     markdown = (markdown + '\n' + jina_text).strip()
                     api_usage['jina'] = True
                     entities = extract_entities(html, domain, markdown, base_url=target_url)
+                    entities = reapply_static_venue_lock(entities, target_url, business_hint)
+                    static_menu_locked = bool(entities.get('_static_menu'))
+                    if static_menu_locked:
+                        menu_price_source = 'static'
                     gaps = extraction_gaps(entities, niche['hero']['subheadline'])
                     if fetch_method == 'firecrawl':
                         fetch_method = 'jina'
@@ -6041,6 +6076,10 @@ def main():
                 markdown = (markdown + '\n' + jina_text).strip()
                 api_usage['jina'] = True
                 entities = extract_entities(html, domain, markdown, base_url=target_url)
+                entities = reapply_static_venue_lock(entities, target_url, business_hint)
+                static_menu_locked = bool(entities.get('_static_menu'))
+                if static_menu_locked:
+                    menu_price_source = 'static'
                 gaps = extraction_gaps(entities, niche['hero']['subheadline'])
                 if fetch_method == 'direct':
                     fetch_method = 'jina'
@@ -6209,7 +6248,8 @@ def main():
 
         # Tavily — single extract call when menu still thin (includes images for Shopify)
         if (
-            gaps['menu']
+            (not static_menu_locked)
+            and gaps['menu']
             and menu_price_source != 'ordering_app'
             and tavily_key
             and not api_usage['tavily']
@@ -6247,7 +6287,8 @@ def main():
                     print(f'[!] Tavily extract error ({tavily_url}): {e}', file=sys.stderr)
 
         if (
-            (
+            (not static_menu_locked)
+            and (
                 (gaps['menu'] and menu_price_source != 'ordering_app')
                 or not has_menu_board_images(entities.get('images'))
             )
@@ -6472,7 +6513,7 @@ def main():
                     for section in entities.get('menu', [])
                     for item in section.get('items', [])
                 ]
-                entities['menu'] = merge_menu_extracted(flat_menu, tavily_menu)
+                entities['menu'] = merge_menu_extractions(flat_menu, tavily_menu)
                 gaps = extraction_gaps(entities, niche['hero']['subheadline'])
                 print(
                     f'[✓] Tavily merged {len(tavily_menu)} researched menu items',
@@ -6516,7 +6557,7 @@ def main():
                         for section in entities.get('menu', [])
                         for item in section.get('items', [])
                     ]
-                    entities['menu'] = merge_menu_extracted(flat_menu, researched)
+                    entities['menu'] = merge_menu_extractions(flat_menu, researched)
                     api_usage['gemini'] = True
                     print(
                         f'[✓] Gemini added {len(researched)} researched menu items',
@@ -6855,11 +6896,18 @@ def main():
         'niche_label': niche['label'],
         'tax': tax_policy,
         'requested_domain': requested_domain,
+        'target_url': target_url,
+        'requested_url': target_url,
+        'source_url': target_url,
         'source_site': site_meta['source_site'],
         'palette': palette,
         'source_colors': brand_colors[:5],
         'brand_entities': entities,
-        'menu': entities.get('menu') or [],
+        'menu': (
+            load_static_menu(entities['_static_menu_slug'])
+            if entities.get('_static_menu') and entities.get('_static_menu_slug')
+            else (entities.get('menu') or [])
+        ),
         'extraction': {
             'method': fetch_method,
             'used_firecrawl': api_usage['firecrawl'],
@@ -6874,6 +6922,8 @@ def main():
             'menu_price_source': menu_price_source or (
                 'html' if count_menu_items(entities, valid_only=True) else ''
             ),
+            'static_menu': bool(entities.get('_static_menu')),
+            'static_menu_slug': entities.get('_static_menu_slug') or '',
             'menu_locations': ordering_locations,
             # True when content came from the requested domain OR from a
             # third-party page that passed the identity matcher. Search

@@ -133,27 +133,44 @@ const FISHERY_STATIC_MENU = (() => {
 })();
 
 const FISHERY_STATIC_USP =
-  'Lake perch, smelt, walleye, and catfish — lunch baskets and fish dinners fried to order on Byron Center Ave in Wyoming, MI.';
+  'Wyoming, MI fish fry — smelt, ocean perch, walleye, and catfish lunch baskets and dinners fried to order on Byron Center Ave.';
 
 function isFisheryVenueLock() {
+  const extraction = brandData.extraction || {};
+  const sourceSite = brandData.source_site || {};
+  const venueFacts = entities.venue_facts || {};
+  if (
+    entities._static_menu === true ||
+    entities._static_menu_slug === 'grand-rapids-fishery' ||
+    extraction.static_menu === true ||
+    extraction.static_menu_slug === 'grand-rapids-fishery' ||
+    extraction.menu_price_source === 'static'
+  ) {
+    return true;
+  }
   const blob = [
     entities._known_venue,
     entities._static_menu_slug,
     entities.name,
     process.env.BUSINESS_NAME,
+    process.env.SOURCE_URL,
+    process.env.TARGET_URL,
     brandData.source_url,
     brandData.requested_url,
     brandData.target_url,
+    brandData.requested_domain,
+    extraction.content_source_host,
+    sourceSite.host,
+    sourceSite.url,
+    sourceSite.canonical_url,
+    venueFacts.source_url,
     (entities.contact || {}).address,
     (entities.contact || {}).phone,
   ]
     .filter(Boolean)
     .join(' ');
-  return (
-    entities._static_menu === true ||
-    /grand[\s-]*rapids[\s-]*fishery|the[\s-]*fishery[\s-]*2|singleplatform\.com\/the-fishery|3645[\s-]*byron|menus?\s+for\s+the[\s-]+fishery/i.test(
-      blob,
-    )
+  return /grand[\s-]*rapids[\s-]*fishery|the[\s-]*fishery[\s-]*2|singleplatform\.com\/the-fishery|3645[\s-]*byron|menus?\s+for\s+the[\s-]+fishery|\bthe[\s-]+fishery\b/i.test(
+    blob,
   );
 }
 
@@ -199,9 +216,9 @@ if (fisheryLocked) {
   entities.usp = FISHERY_STATIC_USP;
   entities.about_story = {
     lead:
-      'The Grand Rapids Fishery is a local seafood kitchen and market on Byron Center Ave SW in Wyoming, Michigan.',
+      'The Grand Rapids Fishery is a seafood kitchen and market on Byron Center Ave SW in Wyoming, Michigan.',
     paragraphs: [
-      'Guests come for generous lunch baskets and fish dinners — smelt, ocean perch, walleye, catfish, and clam strips — with sides and sauces made to order.',
+      'Regulars come for lunch baskets and fish dinners — smelt, ocean perch, walleye, catfish, and clam strips — with fries, rings, and house sauces made when you order.',
     ],
     highlights: ['Seafood lunch baskets', 'Fish dinners', 'Fish by the pound'],
   };

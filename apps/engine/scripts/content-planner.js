@@ -150,9 +150,9 @@ const CUISINE_BANKS = {
     focus: ['fish dinners', 'lunch baskets', 'seafood by the pound'],
     voice: ['fryer', 'cooler', 'fresh catch'],
     hero: [
-      '{name} fries lunch baskets and fish dinners {place} — {dishes} made to order from the cooler.',
-      'Come to {name} {place} for lake perch, shrimp, and fish dinners — {noun} fried fresh when you order.',
-      '{name} is Wyoming\'s stop for {dishes}: fish baskets, dinners, and seafood by the pound.',
+      '{name} is Wyoming\'s fish fry stop {place} — {dishes} fried fresh when you order.',
+      'Come to {name} {place} for smelt, ocean perch, walleye, and catfish — {noun} by the basket or by the pound.',
+      '{name} fries lunch baskets and fish dinners {place}: {dishes}, sauce on the side, no filler.',
     ],
   },
   default: {
