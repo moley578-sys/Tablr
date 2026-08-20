@@ -396,7 +396,7 @@ function inferCategoryFromName(name, subtype = 'default') {
   }
   if (/sandwich|sammie|hoagie|\bsub\b|panini|\bmelt\b|\bblt\b|\bclub\b|\bwrap\b/i.test(lower)) return 'Sandwiches';
   if (/burger|cheeseburger|patty melt/i.test(lower)) return 'Burgers';
-  if (/pizza|calzone|stromboli/i.test(lower)) return 'Pizza';
+  if (/pizza|calzone|stromboli/i.test(lower) && subtype !== 'seafood') return 'Pizza';
   if (/\bpho\b|vermicelli|ramen|noodle|lo mein|pad thai/i.test(lower)) return 'Noodles';
   if (/spring roll|egg roll|dumpling|wing|nachos|\bdip\b|\bfries\b|tots/i.test(lower)) return 'Starters';
   if (/omelet|scramble|\begg\b|pancake|waffle|french toast|biscuit|bagel|granola|oatmeal/i.test(lower)) {

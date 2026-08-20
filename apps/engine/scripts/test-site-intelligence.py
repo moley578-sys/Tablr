@@ -182,6 +182,99 @@ check(
     }),
     True,
 )
+
+fishery_menu = {
+    'name': 'The Fishery',
+    '_niche_hint': 'seafood',
+    'menu': [
+        {'category': 'Lunch Baskets', 'items': [
+            {'name': 'Fish & Chips (Cod)', 'price': '6.60'},
+            {'name': 'Smelt Basket', 'price': '6.60'},
+            {'name': 'Lake Perch Basket', 'price': '12.00'},
+            {'name': 'Shrimp Basket', 'price': '9.43'},
+        ]},
+        {'category': 'Dinners', 'items': [
+            {'name': 'Walleye', 'price': '13.25'},
+            {'name': 'Lake Perch', 'price': '15.10'},
+            {'name': 'Orange Roughy', 'price': '12.75'},
+            {'name': 'Atlantic Cod', 'price': '8.44'},
+            {'name': 'Clam Strip', 'price': '8.44'},
+            {'name': 'Shrimp', 'price': '13.75'},
+        ]},
+        {'category': 'Sides', 'items': [
+            {'name': 'Dinner Fries (1 Lb.)', 'price': '4.00'},
+            {'name': 'Beer Batter Onion Rings', 'price': '4.00'},
+        ]},
+        {'category': 'Cooler Items', 'items': [
+            {'name': 'Soft Drinks', 'price': '1.25'},
+            {'name': 'Bottled Water', 'price': '1.00'},
+        ]},
+    ],
+}
+check(
+    'seafood SP menu not incomplete without drinks rail',
+    eb.menu_looks_incomplete({
+        'name': 'The Fishery',
+        'menu': [
+            {'category': 'Lunch Baskets', 'items': [
+                {'name': 'Fish & Chips (Cod)', 'price': '6.60'},
+                {'name': 'Smelt Basket', 'price': '6.60'},
+                {'name': 'Lake Perch Basket', 'price': '12.00'},
+                {'name': 'Shrimp Basket', 'price': '9.43'},
+            ]},
+            {'category': 'Dinners', 'items': [
+                {'name': 'Walleye', 'price': '13.25'},
+                {'name': 'Lake Perch', 'price': '15.10'},
+                {'name': 'Atlantic Cod', 'price': '8.44'},
+                {'name': 'Shrimp', 'price': '13.75'},
+                {'name': 'Smelt', 'price': '8.44'},
+                {'name': 'Clam Strip', 'price': '8.44'},
+            ]},
+            {'category': 'Sides', 'items': [
+                {'name': 'Dinner Fries', 'price': '4.00'},
+                {'name': 'Onion Rings', 'price': '4.00'},
+            ]},
+        ],
+    }),
+    False,
+)
+check(
+    'substantial seafood menu skips research',
+    eb.should_research_extra_menu_items(fishery_menu, 'html'),
+    False,
+)
+check(
+    'pizza invent conflicts with seafood venue',
+    eb.researched_item_conflicts_with_venue(
+        'Margherita Pizza', 'Pizza', eb.menu_cuisine_signals(fishery_menu),
+    ),
+    True,
+)
+check(
+    'perch dinner does not conflict with seafood venue',
+    eb.researched_item_conflicts_with_venue(
+        'Lake Perch Dinner', 'Dinners', eb.menu_cuisine_signals(fishery_menu),
+    ),
+    False,
+)
+check(
+    'single-token fishery aggregator needs city',
+    eb.aggregator_page_matches_business(
+        'https://www.allmenus.com/ny/brooklyn/123-the-fishery/menu/',
+        'The Fishery',
+        '3645 Byron Center Ave SW, Wyoming, MI 49519',
+    ),
+    False,
+)
+check(
+    'fishery seed matches singleplatform slug',
+    eb.apply_known_venue_seed(
+        {'name': 'The Fishery', 'contact': {}},
+        'https://places.singleplatform.com/the-fishery-2/menu',
+        '',
+    ).get('_known_venue'),
+    'The Grand Rapids Fishery',
+)
 check(
     'order.com glue slug yields fishery name',
     si.name_from_listing_slug(

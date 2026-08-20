@@ -206,7 +206,7 @@ function detectBrandSubtypeEarly(name, uspText, services, menuSections = []) {
     .join(' ')
     .toLowerCase();
   const blob =
-    `${name} ${uspText} ${(services || []).join(' ')} ${menuBlob}`.toLowerCase();
+    `${entities._niche_hint || ''} ${name} ${uspText} ${(services || []).join(' ')} ${menuBlob}`.toLowerCase();
   return detectVenueSubtype(blob);
 }
 
@@ -587,7 +587,7 @@ const formspreeHash = (process.env.FORMSPREE_HASH || '').trim();
 
 function detectBrandSubtype() {
   const blob =
-    `${businessName} ${cleanUsp || usp} ${(entities.services || []).join(' ')} ${aboutStory.lead || ''} ${(aboutStory.paragraphs || []).join(' ')} ${JSON.stringify(venueFacts.happy_hour || {})} ${(venueFacts.amenities || []).join(' ')}`.toLowerCase();
+    `${entities._niche_hint || ''} ${businessName} ${cleanUsp || usp} ${(entities.services || []).join(' ')} ${aboutStory.lead || ''} ${(aboutStory.paragraphs || []).join(' ')} ${JSON.stringify(venueFacts.happy_hour || {})} ${(venueFacts.amenities || []).join(' ')}`.toLowerCase();
   return detectVenueSubtype(blob);
 }
 
@@ -2617,8 +2617,11 @@ function specialtyCopyForCategory(cat) {
   if (/pastry|bakery|bread/i.test(c)) {
     return 'Baked fresh for the case — butter, slow fermentation, and daily turnover.';
   }
-  if (/pizza|pie/i.test(c)) {
+  if (/pizza|calzone|stromboli/i.test(c) && !/seafood|fishery|fish\b|perch|walleye/i.test(c)) {
     return 'Pies finished to order — crisp edges, generous toppings, ready to share.';
+  }
+  if (/\bpie\b/i.test(c) && /dessert|sweet|apple|cherry|pumpkin/i.test(c)) {
+    return 'Dessert pies finished daily — simple, seasonal, and worth saving room for.';
   }
   if (/bbq|brisket|smoke|rib/i.test(c)) {
     return 'Pit-smoked and sliced when you order — bark, smoke, and house sides.';

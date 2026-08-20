@@ -1240,7 +1240,25 @@ def aggregator_page_matches_business(page_url, business_name='', address='', dom
     dom = (domain or '').split('.')[0].replace('-', '')
     if dom and len(dom) > 4 and slug_token_in_path(dom, path, path_flat):
         return True
-    return hits >= min(2, len(tokens)) or len(tokens) == 1
+    # Single-token names ("Fishery") match too many unrelated aggregators.
+    # Require a second identity signal (city/state in path, or domain slug).
+    if len(tokens) == 1:
+        addr = (address or '').lower()
+        if addr:
+            loc = re.search(r'([a-z][a-z .]+),\s*([a-z]{2})\b', addr)
+            if loc:
+                city = loc.group(1).strip().split()[-1]
+                state = loc.group(2)
+                if len(city) >= 4 and (city in path or city in path_flat):
+                    return True
+                if f'/{state}/' in path or f'-{state}-' in path or f'{state}-' in path:
+                    return True
+            return False
+        dom = (domain or '').split('.')[0].replace('-', '')
+        if dom and len(dom) > 4 and slug_token_in_path(dom, path, path_flat):
+            return True
+        return False
+    return hits >= min(2, len(tokens))
 
 
 def extract_image_captions_from_text(text):
@@ -1655,7 +1673,13 @@ def extract_order_com_menu(html, text=''):
 # Seeded contact for venues whose owned domain was hijacked / offline.
 KNOWN_VENUE_SEEDS = (
     {
-        'match': re.compile(r'grand[\s-]*rapids[\s-]*fishery', re.I),
+        'match': re.compile(
+            r'grand[\s-]*rapids[\s-]*fishery|'
+            r'the[\s-]*fishery[\s-]*2|'
+            r'places\.singleplatform\.com/the-fishery|'
+            r'3645[\s-]*byron[\s-]*center',
+            re.I,
+        ),
         'name': 'The Grand Rapids Fishery',
         'phone': '(616) 531-5590',
         'address': '3645 Byron Center Ave SW, Wyoming, MI 49519',
@@ -2414,7 +2438,10 @@ def fetch_gemini_menu_research(entities, api_key, target_url='', source_snippets
     prompt = (
         'Research the public menu for this exact restaurant (name + address).\n'
         'Use Google/web listings such as Allmenus, Toast, Grubhub, DoorDash, or the venue site.\n'
-        'Listing pages often show only a slice (e.g. breakfast). Complete drinks, sides, lunch, and dinner.\n'
+        'Listing pages often show only a slice (e.g. breakfast). '
+        'Only add dishes that appear on THIS restaurant\'s public menu.\n'
+        'If the known menu is already a full dinner/seafood/lunch board, return {"items":[]}.\n'
+        'Do NOT invent pizza, burgers, pasta, or other cuisines that conflict with known_items.\n'
         'Use ONLY items you can attribute to THIS restaurant. Do not invent filler dishes.\n'
         'Never mention Hubbiz, allmenus, Grubhub, Yelp, or other directories in names or descriptions.\n'
         f'Facts: {json.dumps(facts, ensure_ascii=False)}\n'
@@ -2622,8 +2649,109 @@ def count_menu_items(entities, valid_only=True):
     return total
 
 
+def menu_cuisine_signals(entities):
+    """Coarse cuisine tokens from name + menu — used to block research pollution."""
+    sections = entities.get('menu') or []
+    cats = ' '.join(str(s.get('category') or '') for s in sections).lower()
+    names = ' '.join(
+        str(i.get('name') or '')
+        for s in sections
+        for i in (s.get('items') or [])
+    ).lower()
+    blob = f"{(entities.get('name') or '').lower()} {(entities.get('_niche_hint') or '').lower()} {cats} {names}"
+    signals = set()
+    if re.search(
+        r'seafood|fishery|fish\s*house|fish\s*fry|oyster|perch|walleye|smelt|clam|scallop|'
+        r'cod\b|shrimp|catfish|tilapia|lobster|crab|by the pound',
+        blob,
+    ):
+        signals.add('seafood')
+    if re.search(r'\bpizza\b|pizzeria|calzone|stromboli|trattoria', blob):
+        signals.add('pizza')
+    if re.search(r'taqueria|taco|burrito|mexican|enchilada|quesadilla', blob):
+        signals.add('mexican')
+    if re.search(r'sushi|ramen|pho|thai|indian|curry|tandoor', blob):
+        signals.add('asian')
+    if re.search(r'\bdiner\b|omelette|omelet|pancake|breakfast', blob):
+        signals.add('diner')
+    return signals
+
+
+def menu_is_substantial(entities, min_items=12):
+    """True when a scraped listing already looks like a full daypart menu."""
+    count = count_menu_items(entities, valid_only=True)
+    if count < min_items:
+        return False
+    sections = entities.get('menu') or []
+    cats = ' '.join(str(s.get('category') or '') for s in sections).lower()
+    names = ' '.join(
+        str(i.get('name') or '')
+        for s in sections
+        for i in (s.get('items') or [])
+    ).lower()
+    blob = f'{cats} {names}'
+    # Seafood / fish-fry boards rarely list a drinks category — that is not a gap.
+    if 'seafood' in menu_cuisine_signals(entities):
+        return count >= 10
+    dayparts = sum(
+        bool(re.search(pat, blob))
+        for pat in (
+            r'\bbreakfast\b',
+            r'\blunch\b',
+            r'\bdinner\b',
+            r'\bsides?\b',
+            r'\bspecial',
+            r'\bcooler\b',
+            r'\bgrill',
+        )
+    )
+    return count >= min_items and (dayparts >= 2 or count >= 20)
+
+
+def should_research_extra_menu_items(entities, menu_price_source=''):
+    """
+    Research (Tavily/Gemini) must not invent dishes when a directory/HTML scrape
+    already produced a solid priced menu. Ordering-app locks already skip this.
+    """
+    if menu_price_source == 'ordering_app':
+        return False
+    if menu_is_substantial(entities):
+        return False
+    if menu_price_source in ('html', 'aggregator') and count_menu_items(entities, valid_only=True) >= 10:
+        return False
+    return menu_looks_incomplete(entities) or count_menu_items(entities, valid_only=True) < 12
+
+
+def researched_item_conflicts_with_venue(item_name, category, venue_signals):
+    """Reject researched dishes that clearly belong to another cuisine family."""
+    if not venue_signals:
+        return False
+    blob = f"{item_name or ''} {category or ''}".lower()
+    if 'seafood' in venue_signals and not (
+        re.search(r'seafood|fish|shrimp|clam|oyster|perch|walleye|smelt|cod|scallop|crab|lobster|calamari', blob)
+        or re.search(r'fry|fries|ring|sauce|salad|chicken|wing|nugget|popper|hush|cooler|drink|soda|water', blob)
+        or re.search(r'side|dinner|basket|special|grill|broil', blob)
+    ):
+        # Hard reject Italian/pizza/burger invent when venue is clearly seafood.
+        if re.search(r'\bpizza\b|calzone|stromboli|pepperoni|margherita|lasagna|ravioli|focaccia|risotto', blob):
+            return True
+        if re.search(r'\bburger\b|cheeseburger|subway|pad thai|sushi roll|burrito|taco\b', blob):
+            return True
+    if 'pizza' in venue_signals and re.search(
+        r'\b(pho|ramen|sushi|taco|burrito|fish fry|walleye|perch basket)\b',
+        blob,
+    ):
+        return True
+    return False
+
+
 def menu_looks_incomplete(entities):
-    """True when a listing menu is breakfast-only or missing drinks/sides."""
+    """True when a listing menu is breakfast-only or missing core dayparts.
+
+    Do NOT treat "no drinks category" as incomplete for seafood / dinner houses —
+    SinglePlatform fish menus rarely list sodas, and that used to force Gemini
+    research that invented pizza and other off-menu dishes.
+    """
     sections = entities.get('menu') or []
     cats = ' '.join(str(s.get('category') or '') for s in sections).lower()
     names = ' '.join(
@@ -2633,16 +2761,20 @@ def menu_looks_incomplete(entities):
     ).lower()
     blob = f'{cats} {names}'
     has_breakfast = bool(re.search(r'breakfast|omelette|omelet|pancake|toast|hash', blob))
-    has_drinks = bool(re.search(r'\b(?:drink|drinks|beverage|coffee|juice|soda|milkshake|tea)\b', blob))
-    has_lunch = bool(re.search(r'\b(?:lunch|burger|dinner|entree|entrée|salad|wrap)\b', blob))
+    has_drinks = bool(re.search(r'\b(?:drink|drinks|beverage|coffee|juice|soda|milkshake|tea|cooler)\b', blob))
+    has_lunch = bool(re.search(r'\b(?:lunch|burger|dinner|entree|entrée|salad|wrap|basket)\b', blob))
     if re.search(r'\bsandwich', blob) and not re.search(r'breakfast\s+sandwich', blob):
         has_lunch = True
     count = count_menu_items(entities, valid_only=True)
     if count < 8:
         return True
+    # Substantial seafood / dinner menus are complete even without a Drinks rail.
+    if menu_is_substantial(entities):
+        return False
     if has_breakfast and not has_lunch and not has_drinks:
         return True
-    if count >= 4 and not has_drinks:
+    # Only require drinks when the menu looks like a cafe/diner breakfast slice.
+    if has_breakfast and count < 16 and not has_drinks and not has_lunch:
         return True
     return False
 
@@ -6175,11 +6307,18 @@ def main():
             except Exception as e:
                 print(f'[!] Gemini menu vision error: {e}', file=sys.stderr)
 
+        # Seed known venues before research so niche_hint blocks cuisine pollution.
+        entities = apply_known_venue_seed(entities, target_url, business_hint)
+        if entities.get('_known_venue'):
+            entities['name'] = entities['_known_venue']
+
         gaps = extraction_gaps(entities, niche['hero']['subheadline'])
         incomplete_menu = menu_looks_incomplete(entities)
+        allow_menu_research = should_research_extra_menu_items(entities, menu_price_source)
         if (
             menu_price_source != 'ordering_app'
             and tavily_key
+            and allow_menu_research
             and (gaps['menu'] or incomplete_menu)
         ):
             print('[*] Listing menu looks incomplete — searching other menus...', file=sys.stderr)
@@ -6194,12 +6333,19 @@ def main():
             tavily_menu = tavily_result.get('items') or []
             tavily_snippets = tavily_result.get('snippets') or ''
             if tavily_menu:
+                venue_signals = menu_cuisine_signals(entities)
+                tavily_menu = [
+                    item for item in tavily_menu
+                    if not researched_item_conflicts_with_venue(
+                        item.get('name'), item.get('category'), venue_signals,
+                    )
+                ]
                 flat_menu = [
                     {**item, 'category': section.get('category', 'Menu')}
                     for section in entities.get('menu', [])
                     for item in section.get('items', [])
                 ]
-                entities['menu'] = merge_menu_extractions(flat_menu, tavily_menu)
+                entities['menu'] = merge_menu_extracted(flat_menu, tavily_menu)
                 gaps = extraction_gaps(entities, niche['hero']['subheadline'])
                 print(
                     f'[✓] Tavily merged {len(tavily_menu)} researched menu items',
@@ -6212,13 +6358,18 @@ def main():
             # Food photos come only from enrich_food_photos (location-scoped), not loose Tavily merge
         else:
             tavily_snippets = ''
-            if not tavily_key:
+            if not allow_menu_research and menu_price_source != 'ordering_app':
+                print(
+                    '[*] Skipping Tavily/Gemini menu research — source menu already substantial',
+                    file=sys.stderr,
+                )
+            elif not tavily_key:
                 print('[!] Tavily menu research skipped — TAVILY_API_KEY is not set', file=sys.stderr)
 
         if (
             menu_price_source != 'ordering_app'
             and gemini_key
-            and (menu_looks_incomplete(entities) or count_menu_items(entities, valid_only=True) < 12)
+            and should_research_extra_menu_items(entities, menu_price_source)
         ):
             try:
                 print('[*] Gemini — researching additional public menu items...', file=sys.stderr)
@@ -6226,12 +6377,19 @@ def main():
                     entities, gemini_key, target_url, tavily_snippets,
                 )
                 if researched:
+                    venue_signals = menu_cuisine_signals(entities)
+                    researched = [
+                        item for item in researched
+                        if not researched_item_conflicts_with_venue(
+                            item.get('name'), item.get('category'), venue_signals,
+                        )
+                    ]
                     flat_menu = [
                         {**item, 'category': section.get('category', 'Menu')}
                         for section in entities.get('menu', [])
                         for item in section.get('items', [])
                     ]
-                    entities['menu'] = merge_menu_extractions(flat_menu, researched)
+                    entities['menu'] = merge_menu_extracted(flat_menu, researched)
                     api_usage['gemini'] = True
                     print(
                         f'[✓] Gemini added {len(researched)} researched menu items',
