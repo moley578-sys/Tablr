@@ -1,0 +1,8 @@
+node_modules
+jobs
+dist
+.git
+.env
+.env.*
+*.log
+.husky
