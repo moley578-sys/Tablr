@@ -149,6 +149,11 @@ const CUISINE_BANKS = {
     nouns: ['fresh seafood', 'fish baskets', 'lake and ocean catches'],
     focus: ['fish dinners', 'lunch baskets', 'seafood by the pound'],
     voice: ['fryer', 'cooler', 'fresh catch'],
+    hero: [
+      '{name} fries lunch baskets and fish dinners {place} — {dishes} made to order from the cooler.',
+      'Come to {name} {place} for lake perch, shrimp, and fish dinners — {noun} fried fresh when you order.',
+      '{name} is Wyoming\'s stop for {dishes}: fish baskets, dinners, and seafood by the pound.',
+    ],
   },
   default: {
     nouns: ['food', 'dishes made to order', 'kitchen classics'],
@@ -316,6 +321,17 @@ function buildHeroLead(facts, seed) {
     : facts.city
       ? `in ${facts.city}`
       : 'in the neighborhood';
+
+  if (Array.isArray(bank.hero) && bank.hero.length) {
+    const filled = bank.hero.map((t) =>
+      String(t)
+        .replace(/\{name\}/g, facts.businessName || 'This kitchen')
+        .replace(/\{place\}/g, place)
+        .replace(/\{dishes\}/g, dishes)
+        .replace(/\{noun\}/g, noun),
+    );
+    return pick(filled, seed);
+  }
 
   const templates = [
     `${facts.businessName} brings ${noun} ${place} — ${dishes} made to order, not the same plate you'd find anywhere else.`,

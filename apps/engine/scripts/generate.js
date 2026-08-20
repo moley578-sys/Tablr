@@ -118,7 +118,42 @@ const niche = NICHES[nicheKey];
 
 const entities = brandData.brand_entities || {};
 const contact = entities.contact || {};
-const extractedMenu = brandData.menu || entities.menu || [];
+function scrubConflictingMenuSections(sections, subtypeHint = '') {
+  const blob = [
+    subtypeHint,
+    entities._niche_hint || '',
+    entities.name || '',
+    process.env.BUSINESS_NAME || '',
+    ...(sections || []).flatMap((s) => [
+      s.category || '',
+      ...((s.items || []).map((i) => i.name || '')),
+    ]),
+  ]
+    .join(' ')
+    .toLowerCase();
+  const seafood =
+    /seafood|fishery|fish\s*house|fish\s*fry|perch|walleye|smelt|by the pound/.test(
+      blob,
+    );
+  if (!seafood) return sections || [];
+  return (sections || [])
+    .map((section) => {
+      const cat = String(section.category || '');
+      if (/\bpizzas?\b|calzone|stromboli/i.test(cat)) return null;
+      const items = (section.items || []).filter((item) => {
+        const name = String(item.name || '');
+        return !/\bpizza\b|calzone|stromboli|margherita|pepperoni\s*pie/i.test(
+          name,
+        );
+      });
+      return items.length ? { ...section, items } : null;
+    })
+    .filter(Boolean);
+}
+const extractedMenu = scrubConflictingMenuSections(
+  brandData.menu || entities.menu || [],
+  entities._niche_hint || '',
+);
 const extractedImages = (entities.images || []).filter(Boolean);
 const productImages = (entities.product_images || []).filter(Boolean);
 const allSourceImages = [...extractedImages, ...productImages].filter(
@@ -505,6 +540,18 @@ function buildDisplayUsp(subtype) {
       ? ` ${amenities.join(' and ')} on site.`
       : ' Cold drinks, a full kitchen, and a place to settle in after work.';
     return `${businessName} is a neighborhood bar and grill${place}.${extra}`;
+  }
+  if (subtype === 'seafood') {
+    const fishy = featured.filter((n) =>
+      /fish|shrimp|perch|walleye|smelt|clam|cod|scallop|oyster|crab|lobster|basket|seafood/i.test(
+        n,
+      ),
+    );
+    const names = (fishy.length >= 2 ? fishy : featured).slice(0, 3);
+    if (names.length >= 2) {
+      return `${businessName} fries lunch baskets and fish dinners${place} — ${names.slice(0, 2).join(', ')}${names[2] ? `, and ${names[2]}` : ''}, made to order.`;
+    }
+    return `${businessName} is a seafood kitchen${place} — fish baskets, dinners, and catches by the pound, fried fresh when you order.`;
   }
   return `${businessName} is a neighborhood kitchen${place} — dishes made to order with a clear point of view.`;
 }
@@ -3115,6 +3162,12 @@ function cuisineDescriptor() {
         noun: 'pizza',
         kind: 'pizzeria',
         specialties: 'hand-tossed pies made to order',
+      };
+    case 'seafood':
+      return {
+        noun: 'fresh seafood',
+        kind: 'seafood kitchen',
+        specialties: 'fish baskets, dinners, and seafood by the pound',
       };
     case 'bakery':
       return {

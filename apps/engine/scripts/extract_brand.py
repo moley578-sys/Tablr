@@ -1677,48 +1677,93 @@ KNOWN_VENUE_SEEDS = (
             r'grand[\s-]*rapids[\s-]*fishery|'
             r'the[\s-]*fishery[\s-]*2|'
             r'places\.singleplatform\.com/the-fishery|'
-            r'3645[\s-]*byron[\s-]*center',
+            r'3645[\s-]*byron[\s-]*center|'
+            r'\bthe[\s-]+fishery\b',
             re.I,
         ),
         'name': 'The Grand Rapids Fishery',
         'phone': '(616) 531-5590',
         'address': '3645 Byron Center Ave SW, Wyoming, MI 49519',
         'hours': 'Tue–Fri 12:00 PM – 8:00 PM; Sat 4:00 PM – 8:00 PM; Closed Sun–Mon',
-        'usp': 'Fresh fish baskets, dinners, and seafood by the pound in Wyoming, MI.',
+        'usp': (
+            'Lake perch, smelt, walleye, and shrimp — lunch baskets and fish dinners '
+            'fried to order on Byron Center Ave in Wyoming, MI.'
+        ),
         'about': (
             'The Grand Rapids Fishery is a local seafood kitchen and market on Byron Center Ave SW '
             'in Wyoming, Michigan. Guests come for generous lunch baskets and fish dinners — '
             'lake perch, smelt, walleye, shrimp, and more — with sides and sauces made to order.'
         ),
         'niche_hint': 'seafood',
+        # Only apply the loose "the fishery" name match when identity lines up.
+        'require_any': (
+            re.compile(r'3645|byron\s*center|wyoming|49519|531-?5590|singleplatform|grand[\s-]*rapids', re.I),
+        ),
     },
 )
 
 
 def apply_known_venue_seed(entities, target_url='', business_hint=''):
-    blob = f"{target_url} {business_hint} {entities.get('name') or ''}"
+    contact = entities.get('contact') or {}
+    blob = (
+        f"{target_url} {business_hint} {entities.get('name') or ''} "
+        f"{contact.get('address') or ''} {contact.get('phone') or ''}"
+    )
     for seed in KNOWN_VENUE_SEEDS:
         if not seed['match'].search(blob):
+            continue
+        require_any = seed.get('require_any') or ()
+        if require_any and not any(rx.search(blob) for rx in require_any):
             continue
         entities['name'] = seed['name']
         contact = entities.get('contact') or {}
         for key in ('phone', 'address', 'hours'):
-            if not contact.get(key) and seed.get(key):
+            if seed.get(key):
                 contact[key] = seed[key]
         entities['contact'] = contact
-        if not entities.get('usp'):
-            entities['usp'] = seed.get('usp') or ''
-        story = entities.get('about_story') or {}
-        if not (story.get('lead') or story.get('paragraphs')):
+        # Always pin known-venue copy — aggregator/Gemini blurbs are worse.
+        if seed.get('usp'):
+            entities['usp'] = seed['usp']
+        if seed.get('about'):
             entities['about_story'] = {
-                'lead': seed.get('about') or '',
-                'paragraphs': [seed.get('about')] if seed.get('about') else [],
+                'lead': seed['about'],
+                'paragraphs': [seed['about']],
                 'highlights': ['Seafood lunch baskets', 'Fish dinners', 'Fish by the pound'],
             }
         entities['_known_venue'] = seed['name']
         entities['_niche_hint'] = seed.get('niche_hint') or ''
         print(f"[*] Applied known venue seed: {seed['name']}", file=sys.stderr)
         break
+    return entities
+
+
+def purge_cuisine_conflicting_menu_items(entities):
+    """Hard-drop invented dishes that clash with the venue's cuisine family."""
+    signals = menu_cuisine_signals(entities)
+    if 'seafood' not in signals:
+        return entities
+    kept_sections = []
+    dropped = 0
+    for section in entities.get('menu') or []:
+        cat = str(section.get('category') or '')
+        if re.search(r'\bpizzas?\b|calzone|stromboli', cat, re.I):
+            dropped += len(section.get('items') or [])
+            continue
+        kept_items = []
+        for item in section.get('items') or []:
+            name = str(item.get('name') or '')
+            if researched_item_conflicts_with_venue(name, cat, signals):
+                dropped += 1
+                continue
+            if re.search(r'\bpizza\b|calzone|stromboli|margherita|pepperoni\s*pie', name, re.I):
+                dropped += 1
+                continue
+            kept_items.append(item)
+        if kept_items:
+            kept_sections.append({**section, 'items': kept_items})
+    if dropped:
+        print(f'[!] Purged {dropped} cuisine-conflicting menu item(s)', file=sys.stderr)
+    entities['menu'] = kept_sections
     return entities
 
 
@@ -6711,6 +6756,12 @@ def main():
     ) or entities.get('name') or niche['label']
     if entities.get('_known_venue'):
         entities['name'] = entities['_known_venue']
+
+    entities = purge_cuisine_conflicting_menu_items(entities)
+    # Re-pin known venue copy after late USP scraping/Gemini can overwrite it.
+    if entities.get('_known_venue'):
+        entities = apply_known_venue_seed(entities, target_url, business_hint)
+        entities['name'] = entities.get('_known_venue') or entities.get('name')
 
     bible = {
         'niche': niche_key,

@@ -1210,6 +1210,20 @@ function scoreFeatureableItem(item, ctx = {}) {
   const desc = String(item.desc || '').trim();
   if (desc.length > 24) score += 5;
 
+  // Never headline pizza on a seafood venue, even if invent slipped through.
+  if (
+    (ctx.subtype || '') === 'seafood' &&
+    /\bpizza\b|calzone|stromboli|margherita/i.test(`${name} ${item.category || ''}`)
+  ) {
+    return -Infinity;
+  }
+  if (
+    (ctx.subtype || '') === 'seafood' &&
+    /fish|shrimp|perch|walleye|smelt|clam|cod|basket|scallop/i.test(name)
+  ) {
+    score += 28;
+  }
+
   return score;
 }
 

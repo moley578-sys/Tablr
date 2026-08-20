@@ -276,6 +276,31 @@ check(
     'The Grand Rapids Fishery',
 )
 check(
+    'menus for prefix stripped',
+    si.clean_business_name(
+        'Menus for The Fishery',
+        'https://places.singleplatform.com/the-fishery-2/menu',
+    ),
+    'The Fishery',
+)
+check(
+    'pizza section purged on seafood menu',
+    len(eb.purge_cuisine_conflicting_menu_items({
+        'name': 'The Fishery',
+        '_niche_hint': 'seafood',
+        'menu': [
+            {'category': 'Pizza', 'items': [
+                {'name': 'Traditional White Pizza', 'price': '10'},
+                {'name': 'Caprese Pizza', 'price': '12'},
+            ]},
+            {'category': 'Dinner', 'items': [
+                {'name': 'Shrimp Basket', 'price': '9.43'},
+            ]},
+        ],
+    }).get('menu') or []),
+    1,
+)
+check(
     'order.com glue slug yields fishery name',
     si.name_from_listing_slug(
         'https://www.order.com/glue/the-grand-rapids-fishery-menu/706',

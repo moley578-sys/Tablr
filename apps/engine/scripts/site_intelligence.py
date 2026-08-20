@@ -259,10 +259,10 @@ def clean_business_name(name: str, target_url: str = '', domain: str = '') -> st
     n = re.sub(r'\s+', ' ', str(name or '').strip())
     if not n:
         return n
-    m = re.search(r'(?:online\s+menu\s+for|menu\s+for)\s+(.+?)(?:\s*[|–—-]\s*.+)?$', n, re.I)
+    m = re.search(r'(?:online\s+menu\s+for|menus?\s+for)\s+(.+?)(?:\s*[|–—-]\s*.+)?$', n, re.I)
     if m:
         n = m.group(1).strip()
-    n = re.sub(r'^(?:online\s+menu\s+for|menu\s+for)\s+', '', n, flags=re.I)
+    n = re.sub(r'^(?:online\s+menu\s+for|menus?\s+for)\s+', '', n, flags=re.I)
     n = re.sub(r'^(?:menu\s+preview|preview)\s*:\s*', '', n, flags=re.I)
     n = re.sub(r'\s+menu\s*[–-]\s*.+$', '', n, flags=re.I)
     n = re.sub(r'\s+(?:online\s+)?menu$', '', n, flags=re.I)
