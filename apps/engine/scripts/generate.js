@@ -3117,6 +3117,7 @@ function buildAboutContent() {
     (origins && !isAggregatorCopy(origins) ? origins : '') ||
     paragraphs[0] ||
     venueLead ||
+    buildVenueAboutParagraphs()[0] ||
     (isAggregatorCopy(displayUsp) ? '' : displayUsp);
   if (
     isJunkCopy(lead) ||
@@ -4582,13 +4583,13 @@ function buildMenuContent() {
   const boards = menuBoardImages();
   const confidence = getOrganizedMenu().confidence?.level || 'none';
   const weakMenu =
-    !sections.length || confidence === 'none' || allItems.length < 4;
+    !sections.length || (confidence === 'none' && allItems.length < 4);
 
   // Photographed menu boards beat a call-to-order shell or a scrape of add-ons only.
   if (boards.length && weakMenu) {
     return buildMenuIntroBlock() + buildMenuBoardGallery(boards);
   }
-  if (!sections.length || confidence === 'none') {
+  if (!sections.length || (confidence === 'none' && allItems.length < 4)) {
     return `
 <section class="section">
   <div class="container">

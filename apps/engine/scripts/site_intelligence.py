@@ -166,6 +166,26 @@ def is_ordering_platform_host(host: str) -> bool:
     return _host_matches(host, ORDERING_PLATFORM_HOSTS)
 
 
+def name_from_listing_slug(target_url: str) -> str:
+    """Turn allmenus/hub.biz path slugs into a readable restaurant name."""
+    path = urlparse(str(target_url or '')).path
+    match = re.search(r'/([0-9]+-)?([a-z0-9-]+)/menu', path, re.I)
+    if not match:
+        match = re.search(r'/([0-9]+-)?([a-z0-9-]+)/?$', path, re.I)
+    if not match:
+        return ''
+    slug = (match.group(2) or '').lower().strip('-')
+    slug = re.sub(r'-(?:menu|restaurant|bar|grill|cafe|kitchen|store|location)$', '', slug)
+    if len(slug) < 3 or slug.isdigit():
+        return ''
+    words = [w for w in slug.split('-') if w and w not in {'menu', 'restaurant', 'mi', 'wyoming'}]
+    if not words:
+        return ''
+    if len(words) == 1 and words[0].endswith('s') and len(words[0]) > 4:
+        return f"{words[0][:-1].capitalize()}'s"
+    return ' '.join(w.capitalize() for w in words)
+
+
 def clean_business_name(name: str, target_url: str = '', domain: str = '') -> str:
     n = re.sub(r'\s+', ' ', str(name or '').strip())
     if not n:

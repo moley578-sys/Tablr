@@ -1052,7 +1052,7 @@ const NON_FEATURE_CATEGORIES = new Set([
 ]);
 
 const DISH_TOKENS =
-  /\b(taco|tacos|burrito|burritos|quesadilla|torta|tostada|gordita|flauta|alambre|enchilada|fajita|tamale|nachos?|plate|combo|bowl|salad|soup|pizza|pie|burger|brisket|ribs?|pulled|sandwich|wrap|croissant|bagel|pastry|pastries|latte|cappuccino|espresso|pour[\s-]?over|mocha|cold\s*brew|biscuit|pho|vermicelli|medallion)\b/i;
+  /\b(taco|tacos|burrito|burritos|quesadilla|torta|tostada|gordita|flauta|alambre|enchilada|fajita|tamale|nachos?|plate|combo|bowl|salad|soup|pizza|pie|burger|brisket|ribs?|pulled|sandwich|wrap|croissant|bagel|pastry|pastries|latte|cappuccino|espresso|pour[\s-]?over|mocha|cold\s*brew|biscuit|pho|vermicelli|medallion|egg|eggs|omelet|omelette|pancake|pancakes|waffle|waffles|toast|gyro|hash|bacon|sausage|benedict|french\s*toast|grits|home\s*fries|muffin|bagel)\b/i;
 
 const TOPPING_ONLY =
   /^(?:only\s+)?(?:\d+\s+)?(?:extra\s+)?(?:jalape[nñ]os?|onions?|cilantro|lettuce|sour\s*cream|cheese|salsa|guacamole|guac|pico|crema|radish(?:es)?|lime|cabbage|hot\s*sauce)(?:\s*(?:&|and|,)\s*(?:jalape[nñ]os?|onions?|cilantro|lettuce|sour\s*cream|cheese|salsa|guacamole|guac|pico|crema))?$/i;

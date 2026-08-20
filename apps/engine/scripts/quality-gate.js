@@ -508,7 +508,7 @@ async function runGate() {
   if (
     callToOrderMenu &&
     !hasBoardGallery &&
-    (brand.extraction?.menu_items_found || 0) >= 8
+    (brand.extraction?.menu_items_found || 0) >= 4
   ) {
     critical.push(
       'Structured menu was extracted but the site renders call-to-order instead of menu content',

@@ -147,6 +147,18 @@ check('allmenus parses one item', len(menu_items) >= 1, True)
 check('allmenus first item name', (menu_items[0].get('name') if menu_items else ''), '1 Egg and Toast')
 check('allmenus first item price', (menu_items[0].get('price') if menu_items else ''), '2.50')
 
+allmenus_short = allmenus_sample.replace('1 Egg and Toast', 'Hash Browns').replace('$2.50', '$2.00')
+short_items = eb.extract_menu_from_html(allmenus_short)
+check('allmenus keeps short dish names', len(short_items) >= 1, True)
+check('allmenus short name preserved', (short_items[0].get('name') if short_items else ''), 'Hash Browns')
+
+print('[site-intelligence] listing slug name')
+check(
+    'allmenus slug resolves to restaurant name',
+    si.name_from_listing_slug('https://www.allmenus.com/mi/wyoming/665141-agons-restaurant/menu/'),
+    "Agon's",
+)
+
 if failures:
     print('\nFAILED:')
     for f in failures:

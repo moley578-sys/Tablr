@@ -1357,7 +1357,44 @@ def clean_menu_item_name(name):
     n = re.sub(r'^#+\s*', '', n)
     n = re.sub(r'^\[+\s*', '', n)
     n = re.sub(r'\s*\$\d+(?:\.\d{2})?\s*$', '', n)
-    return n.strip()
+    n = re.sub(r'\s+', ' ', n).strip()
+    if len(n) < 2:
+        return ''
+    if is_source_code_copy(n):
+        return ''
+    return n
+
+
+def is_directory_menu_html(html):
+    """Known listing/aggregator menu DOM — skip greedy generic parsers."""
+    if not html:
+        return False
+    lower = html.lower()
+    if 'category-name menu-section-title' in lower and 'menu-items' in lower:
+        return True
+    if 'class="s-title"' in lower or "class='s-title'" in lower:
+        if 'entry-title' in lower and 'big-price' in lower:
+            return True
+    if 'singleplatform' in lower and ('entry-title' in lower or 'menu-items' in lower):
+        return True
+    return False
+
+
+def resolve_business_name(entities, target_url, domain, niche_label):
+    """Prefer cleaned names; recover from listing slug before junk title segments."""
+    raw = (entities.get('name') or '').strip()
+    cleaned = site_intel.clean_business_name(raw, target_url, domain)
+    if cleaned:
+        return cleaned
+    slug_name = site_intel.name_from_listing_slug(target_url)
+    if slug_name:
+        slug_clean = site_intel.clean_business_name(slug_name, target_url, domain)
+        if slug_clean:
+            return slug_clean
+        return slug_name
+    if raw and not re.search(r'^\d{1,5}\s+[A-Za-z]', raw) and not re.fullmatch(r'[\d\s().-]+', raw):
+        return raw
+    return niche_label
 
 
 def fetch_menu_via_tavily_search(business_name, tavily_key, api_usage=None, market_hint='', source_domain=''):
@@ -1469,7 +1506,7 @@ def is_venue_image_url(url):
     if any(m in lower for m in PRODUCT_MARKETING_HINTS):
         if not any(m in lower for m in VENUE_IMAGE_HINTS):
             return False
-    return any(m in lower for m in VENUE_IMAGE_HINTS) or score_image_url(normalized) > 10
+    return any(m in lower for m in VENUE_IMAGE_HINTS) or is_food_photo_url(normalized)
 
 
 def pick_venue_image_candidates(image_urls, limit=2):
@@ -2620,6 +2657,26 @@ def extract_listing_profile(html, text='', url=''):
         if _story_paragraph_ok(about) or (40 < len(about) < 420 and not is_aggregator_usp(about)):
             profile['about'] = about[:420]
 
+    hours_m = re.search(
+        r'((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[^.\n]{0,120}(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)[^.\n]{0,40})[^.\n]{0,80})',
+        blob,
+        re.I,
+    )
+    if hours_m:
+        hours = re.sub(r'\s+', ' ', hours_m.group(1)).strip()
+        if is_plausible_hours(hours):
+            profile['hours'] = hours[:240]
+    if not profile['hours']:
+        daily_m = re.search(
+            r'((?:open|hours?)\s*(?:daily|every day)[^.\n]{0,80})',
+            blob,
+            re.I,
+        )
+        if daily_m:
+            hours = re.sub(r'\s+', ' ', daily_m.group(1)).strip()
+            if is_plausible_hours(hours):
+                profile['hours'] = hours[:240]
+
     return profile
 
 
@@ -3133,6 +3190,11 @@ def score_image_url(url):
         score += min(int(m.group(1)), 1200) // 40
     if any(s in lower for s in ('_100x', '_50x', 'mobile_', '-mobile')):
         score -= 14
+    if any(s in lower for s in (
+        'qr', 'qrcode', 'singleplatform', 'allmenus', 'hub.biz',
+        'provided_by', 'attribution', 'share-image', 'menu-preview',
+    )):
+        score -= 40
     if any(s in lower for s in VENUE_IMAGE_HINTS):
         score += 18
     if any(s in lower for s in PRODUCT_MARKETING_HINTS):
@@ -3624,7 +3686,7 @@ def extract_menu_from_html(html):
                 section_html,
                 re.I | re.S,
             ):
-                name = sanitize_copy(m.group(1))
+                name = clean_menu_item_name(m.group(1))
                 price_raw = m.group(2)
                 price = normalize_price(price_raw)
                 if is_valid_menu_item(name, price, cat_name):
@@ -3658,7 +3720,7 @@ def extract_menu_from_html(html):
                 section_html,
                 re.I | re.S,
             ):
-                name = sanitize_copy(m.group(1))
+                name = clean_menu_item_name(m.group(1))
                 price = normalize_price(m.group(2))
                 desc = ''
                 desc_m = re.search(
@@ -3678,6 +3740,9 @@ def extract_menu_from_html(html):
                     })
     except Exception:
         pass
+
+    if is_directory_menu_html(html):
+        return dedupe_menu_items(items)
 
     card_pattern = re.compile(
         r'<(?:div|li|article)[^>]*class=["\'][^"\']*(?:product-card|product-item|'
@@ -4341,6 +4406,9 @@ def extract_images(html, markdown='', base_url=''):
             'unsplash.com', 'shutterstock', 'placeholder', 'favicon', 'sprite',
             '.woff', '.woff2', '.otf', '.ttf', 'nitroapps.co/fontify',
             'horizontal.png', 'brand-mark',
+            'qr', 'qrcode', 'qr-code', 'singleplatform', 'provided_by',
+            'provided-by', 'attribution', 'allmenus', 'hub.biz', 'share-image',
+            'share_image', 'menu-preview', 'powered-by',
         )
         if any(s in lower for s in skip):
             return
@@ -5302,11 +5370,12 @@ def main():
         else:
             entities['name'] = humanize_domain(domain) or niche['label']
 
-    entities['name'] = site_intel.clean_business_name(
-        entities.get('name') or '',
+    entities['name'] = resolve_business_name(
+        entities,
         target_url,
         domain,
-    ) or entities.get('name') or niche['label']
+        niche['label'],
+    )
     if (
         re.search(r'^\d{1,5}\s+[A-Za-z]', entities.get('name') or '')
         or re.fullmatch(r'[\d\s().-]+', entities.get('name') or '')
@@ -5321,12 +5390,12 @@ def main():
             '',
         )
         if service_name:
-            entities['name'] = service_name
-    entities['name'] = site_intel.clean_business_name(
-        entities.get('name') or '',
-        target_url,
-        domain,
-    ) or entities.get('name') or niche['label']
+            entities['name'] = resolve_business_name(
+                {**entities, 'name': service_name},
+                target_url,
+                domain,
+                niche['label'],
+            )
 
     if menu_language_conflicts_with_venue(entities.get('menu') or [], entities):
         print('[!] Rejected menu whose language/cuisine conflicts with venue identity', file=sys.stderr)
@@ -5468,6 +5537,13 @@ def main():
     )
     if site_meta.get('clean_business_name'):
         entities['name'] = site_meta['clean_business_name']
+    else:
+        entities['name'] = resolve_business_name(
+            entities,
+            target_url,
+            domain,
+            niche['label'],
+        )
 
     bible = {
         'niche': niche_key,
