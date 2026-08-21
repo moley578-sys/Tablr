@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { syncProjectDistToGitHub } from "@/lib/github/repository";
 
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
@@ -11,6 +11,9 @@ export async function POST(
   if (!ctx) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
+
+  const body = await req.json().catch(() => ({}));
+  const forceNew = Boolean(body?.forceNew);
 
   const { data: job } = await ctx.supabase
     .from("jobs")
@@ -25,7 +28,7 @@ export async function POST(
   }
 
   try {
-    const result = await syncProjectDistToGitHub(id, job.id);
+    const result = await syncProjectDistToGitHub(id, job.id, { forceNew });
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     return NextResponse.json(

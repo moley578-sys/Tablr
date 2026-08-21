@@ -74,16 +74,23 @@ export default function AdminProjectActions({
     }
   };
 
-  const syncGithub = async () => {
+  const syncGithub = async (forceNew = false) => {
     setBusy(true);
     setMessage(null);
     try {
       const res = await fetch(`/api/admin/github/${projectId}/sync`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ forceNew }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "GitHub sync failed");
-      setMessage(`Synced ${data.pushed?.length ?? 0} file(s) to GitHub.`);
+      const repo = data.repoUrl ? ` → ${data.repoUrl}` : "";
+      setMessage(
+        forceNew || data.created
+          ? `Deployed ${data.pushed?.length ?? 0} file(s) to a new GitHub repo${repo}`
+          : `Synced ${data.pushed?.length ?? 0} file(s) to GitHub${repo}`,
+      );
       router.refresh();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "GitHub sync failed");
@@ -200,14 +207,24 @@ export default function AdminProjectActions({
         </button>
       )}
 
-      <button
-        type="button"
-        disabled={busy}
-        onClick={syncGithub}
-        className="rounded-full border border-line px-4 py-2 text-sm hover:border-accent disabled:opacity-60"
-      >
-        Sync to GitHub
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => syncGithub(false)}
+          className="rounded-full border border-line px-4 py-2 text-sm hover:border-accent disabled:opacity-60"
+        >
+          Sync to GitHub
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => syncGithub(true)}
+          className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-[#1a1208] disabled:opacity-60"
+        >
+          Deploy generated site to new repo
+        </button>
+      </div>
 
       {message ? <p className="text-sm text-muted">{message}</p> : null}
     </div>

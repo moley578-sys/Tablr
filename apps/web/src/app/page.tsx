@@ -26,13 +26,7 @@ export default function HomePage() {
             href="/login"
             className="rounded-full border border-line px-4 py-2 hover:border-accent"
           >
-            Log in
-          </Link>
-          <Link
-            href="/signup"
-            className="rounded-full bg-accent px-4 py-2 font-medium text-[#1a1208]"
-          >
-            Get started
+            Operator sign in
           </Link>
         </nav>
       </header>
@@ -44,18 +38,16 @@ export default function HomePage() {
         <p className="mt-6 text-lg text-muted">
           Modernize your site within minutes.
         </p>
+        <p className="mt-4 text-sm text-muted">
+          New restaurant accounts are temporarily closed. Platform access is
+          limited to the operator.
+        </p>
         <div className="mt-10 flex flex-wrap gap-3">
           <Link
-            href="/signup"
+            href="/login"
             className="rounded-full bg-accent px-6 py-3 font-medium text-[#1a1208]"
           >
-            Get started
-          </Link>
-          <Link
-            href="/login"
-            className="rounded-full border border-line px-6 py-3 hover:border-accent"
-          >
-            I already have an account
+            Operator sign in
           </Link>
         </div>
       </section>

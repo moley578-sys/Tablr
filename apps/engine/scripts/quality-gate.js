@@ -404,7 +404,24 @@ async function runGate() {
   const findings = [];
   const critical = [];
 
-  for (const page of REQUIRED_PAGES) {
+  const manifest = (() => {
+    try {
+      return JSON.parse(readSafe(path.join(DIST, 'build-manifest.json')) || '{}');
+    } catch {
+      return {};
+    }
+  })();
+  const pagePlan = Array.isArray(manifest.page_plan) ? manifest.page_plan.filter(Boolean) : [];
+  const landingOnly =
+    manifest.landing_mode === 'phone-only' ||
+    (pagePlan.length === 1 && pagePlan[0] === 'index');
+  const requiredPages = landingOnly
+    ? ['index.html']
+    : pagePlan.length
+      ? pagePlan.map((id) => `${id}.html`)
+      : REQUIRED_PAGES;
+
+  for (const page of requiredPages) {
     if (!fs.existsSync(path.join(DIST, page))) {
       critical.push(`Missing required page: ${page}`);
     }
@@ -415,18 +432,26 @@ async function runGate() {
   }
 
   const indexHtml = readSafe(path.join(DIST, 'index.html'));
-  const menuHtml = readSafe(path.join(DIST, 'menu.html'));
-  const aboutHtml = readSafe(path.join(DIST, 'about.html'));
-  const contactHtml = readSafe(path.join(DIST, 'contact.html'));
-  const cateringHtml = readSafe(path.join(DIST, 'catering.html'));
+  const menuHtml = landingOnly ? '' : readSafe(path.join(DIST, 'menu.html'));
+  const aboutHtml = landingOnly ? '' : readSafe(path.join(DIST, 'about.html'));
+  const contactHtml = landingOnly ? '' : readSafe(path.join(DIST, 'contact.html'));
+  const cateringHtml = landingOnly ? '' : readSafe(path.join(DIST, 'catering.html'));
   const css = readSafe(path.join(DIST, 'styles.css'));
-  const manifest = (() => {
-    try {
-      return JSON.parse(readSafe(path.join(DIST, 'build-manifest.json')) || '{}');
-    } catch {
-      return {};
+
+  if (landingOnly) {
+    if (!/tel:\d{7,}/i.test(indexHtml)) {
+      critical.push('Phone-only landing is missing a tel: call CTA');
     }
-  })();
+  }
+
+  let brand = {};
+  try {
+    if (fs.existsSync(BRAND_PATH)) {
+      brand = JSON.parse(readSafe(BRAND_PATH));
+    }
+  } catch {
+    brand = {};
+  }
 
   const allHtml = [indexHtml, menuHtml, aboutHtml, contactHtml, cateringHtml].join('\n');
   if (/\{\{[A-Z_]+\}\}/.test(allHtml)) critical.push('Unresolved template tokens in HTML');
@@ -491,6 +516,8 @@ async function runGate() {
   if (!/<meta name="viewport"/i.test(indexHtml)) critical.push('Missing viewport meta');
   if (!/@media/i.test(css)) findings.push('No responsive breakpoints in CSS');
 
+  let callToOrderMenu = false;
+  if (!landingOnly) {
   const addCartCount = (menuHtml.match(/data-action="add-cart"/g) || []).length;
   const hasBoardGallery = /menu-board-grid|menu-board-block/.test(menuHtml);
   const categoryCount = (
@@ -498,7 +525,7 @@ async function runGate() {
       /side-menu-category-title|menu-section-head|menu-magazine-cat-title|menu-compact-cat|menu-rail-category|menu-showcase-category|menu-category-nav-link/g,
     ) || []
   ).length;
-  const callToOrderMenu =
+  callToOrderMenu =
     /We're building our online menu|Call us to place your order|Call to Order/i.test(menuHtml) &&
     addCartCount === 0 &&
     !hasBoardGallery;
@@ -556,7 +583,7 @@ async function runGate() {
   if (/\b(?:out of stock|sold out|currently unavailable)\b/i.test(menuHtml)) {
     critical.push('Unavailable items rendered on the menu');
   }
-
+  }
   // ── Combo validity: modifiers must fit the item ────────
   const badCombos = [];
   for (const m of menuHtml.matchAll(
@@ -632,18 +659,16 @@ async function runGate() {
     .filter(Boolean)
     .join('+');
 
-  let brand = {};
-  if (fs.existsSync(BRAND_PATH)) {
-    try {
-      brand = JSON.parse(readSafe(BRAND_PATH));
-    } catch {
-      findings.push('brand_colors.json parse error');
-    }
-  }
-
   const menuItems = brand.extraction?.menu_items_found || 0;
   const usp = brand.brand_entities?.usp || '';
-  const menuVerification = verifyMenu({ brand, manifest, menuHtml });
+  const menuVerification = landingOnly
+    ? {
+        passed: true,
+        status: 'skipped',
+        critical: [],
+        warnings: [{ message: 'Menu verification skipped for phone-only landing' }],
+      }
+    : verifyMenu({ brand, manifest, menuHtml });
   fs.writeFileSync(
     path.join(DIST, 'menu-verification.json'),
     JSON.stringify(menuVerification, null, 2),
@@ -655,6 +680,7 @@ async function runGate() {
     findings.push(`Menu verification: ${issue.message}`);
   }
 
+  if (!landingOnly) {
   // Ordering SPAs (OrderCounter et al.) are the venue's live price book. If we
   // reached one but still shipped a Weebly/aggregator menu, the guest sees
   // prices that don't match the register — block the build.
@@ -766,6 +792,7 @@ async function runGate() {
   }
   if (unrelatedReuse.length) {
     critical.push(`One dish photo reused across unrelated items: ${unrelatedReuse.slice(0, 3).join('; ')}`);
+  }
   }
 
   // Identity provenance: a site built from a search fallback may describe a

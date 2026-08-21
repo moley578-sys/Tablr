@@ -33,6 +33,19 @@ export async function updateSession(request: NextRequest) {
     confirm.pathname = "/auth/confirm";
     return NextResponse.redirect(confirm);
   }
+
+  // Access lockdown: no open signup or team-invite account minting.
+  if (path === "/signup" || path.startsWith("/invite/")) {
+    const redirect = request.nextUrl.clone();
+    redirect.pathname = "/login";
+    redirect.search = "";
+    redirect.searchParams.set(
+      "error",
+      "New accounts are disabled. Operator sign-in only.",
+    );
+    return NextResponse.redirect(redirect);
+  }
+
   const isPublicPreview =
     /^\/projects\/[^/]+\/preview(\/|$)/.test(path) ||
     /^\/api\/projects\/[^/]+\/preview(\/|$)/.test(path);
@@ -86,6 +99,19 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(redirect);
   }
 
+  // Non-operator sessions cannot use product surfaces.
+  if (user && !isAdminEmail(user.email) && isProtected) {
+    await supabase.auth.signOut();
+    const redirect = request.nextUrl.clone();
+    redirect.pathname = "/login";
+    redirect.search = "";
+    redirect.searchParams.set(
+      "error",
+      "Access is limited to the platform operator.",
+    );
+    return NextResponse.redirect(redirect);
+  }
+
   const verified = isEmailVerified(user) || isAdminEmail(user?.email);
   if (
     user &&
@@ -101,16 +127,14 @@ export async function updateSession(request: NextRequest) {
 
   if (user && verified && path === "/login") {
     const redirect = request.nextUrl.clone();
-    const invite = request.nextUrl.searchParams.get("invite");
-    redirect.pathname = invite ? `/invite/${invite}` : "/dashboard";
+    redirect.pathname = isAdminEmail(user.email) ? "/admin" : "/dashboard";
     redirect.search = "";
     return NextResponse.redirect(redirect);
   }
 
   if (user && verified && path === "/signup") {
     const redirect = request.nextUrl.clone();
-    const invite = request.nextUrl.searchParams.get("invite");
-    redirect.pathname = invite ? `/invite/${invite}` : "/dashboard";
+    redirect.pathname = "/admin";
     redirect.search = "";
     return NextResponse.redirect(redirect);
   }

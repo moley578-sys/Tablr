@@ -17,6 +17,10 @@ export async function requireUser() {
   return { supabase, user };
 }
 
+/**
+ * Platform admin requires both the DB flag and the operator email allowlist
+ * so a demoted or spoofed profile cannot retain access.
+ */
 export async function isPlatformAdmin(userId: string): Promise<boolean> {
   const supabase = await createClient();
   const { data } = await supabase
@@ -24,8 +28,8 @@ export async function isPlatformAdmin(userId: string): Promise<boolean> {
     .select("is_platform_admin, email")
     .eq("id", userId)
     .maybeSingle();
-  if (data?.is_platform_admin) return true;
-  return isAdminEmail(data?.email);
+  if (!data?.is_platform_admin) return false;
+  return isAdminEmail(data.email);
 }
 
 export async function requireAdmin() {

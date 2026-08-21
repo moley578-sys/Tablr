@@ -161,6 +161,7 @@ async function createRepo(token: string, _owner: string, repoName: string, descr
 /** Create a private repo for the modernized site, or attach the existing one and update it. */
 export async function ensureProjectRepository(
   projectId: string,
+  opts: { forceNew?: boolean } = {},
 ): Promise<ProjectRepo & { created: boolean }> {
   const token = tokenOrThrow();
   const admin = createAdminClient();
@@ -175,7 +176,11 @@ export async function ensureProjectRepository(
 
   const ownerLogin = await tokenOwner(token);
 
-  if (project.github_repository_owner && project.github_repository_name) {
+  if (
+    !opts.forceNew &&
+    project.github_repository_owner &&
+    project.github_repository_name
+  ) {
     const existing = await getRepo(
       token,
       project.github_repository_owner,
@@ -187,15 +192,20 @@ export async function ensureProjectRepository(
   }
 
   const base = slugify(project.restaurant_name || `tablr-${projectId.slice(0, 8)}`);
-  const repoName = `${base}-${projectId.slice(0, 8)}`;
+  const stamp = Date.now().toString(36).slice(-5);
+  const repoName = opts.forceNew
+    ? `${base}-${projectId.slice(0, 6)}-${stamp}`
+    : `${base}-${projectId.slice(0, 8)}`;
   const description = `Tablr modernized site for ${project.restaurant_name || "restaurant"}`;
 
-  const found =
-    (await getRepo(token, ownerLogin, repoName)) ||
-    (await getRepo(token, ownerLogin, base));
-  if (found) {
-    const saved = await persistRepo(projectId, found);
-    return { ...(project as ProjectRepo), ...saved, created: false };
+  if (!opts.forceNew) {
+    const found =
+      (await getRepo(token, ownerLogin, repoName)) ||
+      (await getRepo(token, ownerLogin, base));
+    if (found) {
+      const saved = await persistRepo(projectId, found);
+      return { ...(project as ProjectRepo), ...saved, created: false };
+    }
   }
 
   const created = await createRepo(token, ownerLogin, repoName, description);
@@ -204,10 +214,12 @@ export async function ensureProjectRepository(
     return { ...(project as ProjectRepo), ...saved, created: true };
   }
 
-  const raced = await getRepo(token, ownerLogin, repoName);
-  if (raced) {
-    const saved = await persistRepo(projectId, raced);
-    return { ...(project as ProjectRepo), ...saved, created: false };
+  if (!opts.forceNew) {
+    const raced = await getRepo(token, ownerLogin, repoName);
+    if (raced) {
+      const saved = await persistRepo(projectId, raced);
+      return { ...(project as ProjectRepo), ...saved, created: false };
+    }
   }
 
   throw new Error("GitHub repository already exists but could not be opened with this token");
@@ -227,9 +239,12 @@ function walkFiles(root: string, prefix = ""): string[] {
 export async function syncProjectDistToGitHub(
   projectId: string,
   jobId: string,
+  opts: { forceNew?: boolean } = {},
 ): Promise<{ pushed: string[]; repoUrl: string | null; created: boolean }> {
   const token = tokenOrThrow();
-  const repoInfo = await ensureProjectRepository(projectId);
+  const repoInfo = await ensureProjectRepository(projectId, {
+    forceNew: opts.forceNew,
+  });
   const owner = repoInfo.github_repository_owner;
   const name = repoInfo.github_repository_name;
   if (!owner || !name) throw new Error("Repository not configured for project");

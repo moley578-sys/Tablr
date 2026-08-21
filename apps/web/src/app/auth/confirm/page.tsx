@@ -36,9 +36,16 @@ function AuthConfirmInner() {
       }
 
       const { data: sessionData } = await supabase.auth.getSession();
-      const dest = isAdminEmail(sessionData.session?.user?.email)
-        ? "/admin"
-        : result.next;
+      const email = sessionData.session?.user?.email;
+      if (!isAdminEmail(email)) {
+        await supabase.auth.signOut();
+        window.location.replace(
+          "/login?error=" +
+            encodeURIComponent("Access is limited to the platform operator."),
+        );
+        return;
+      }
+      const dest = "/admin";
       sessionStorage.removeItem("tablr_auth_next");
       window.location.replace(dest);
     })();

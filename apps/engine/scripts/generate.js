@@ -133,7 +133,11 @@ const FISHERY_STATIC_MENU = (() => {
 })();
 
 const FISHERY_STATIC_USP =
-  'Wyoming, MI fish fry — smelt, ocean perch, walleye, and catfish lunch baskets and dinners fried to order on Byron Center Ave.';
+  'Wyoming, MI fish fry on Byron Center Ave — call ahead for today\'s baskets, dinners, and pickup.';
+const FISHERY_PHONE = '(616) 531-5590';
+const FISHERY_HOURS =
+  'Tue–Fri 11:00 AM – 8:30 PM; Sat 4:00 PM – 8:30 PM; Closed Sun–Mon';
+const FISHERY_ADDRESS = '3645 Byron Center Ave SW, Wyoming, MI 49519';
 
 function isFisheryVenueLock() {
   const extraction = brandData.extraction || {};
@@ -225,13 +229,24 @@ if (fisheryLocked) {
   const c = entities.contact || {};
   entities.contact = {
     ...c,
-    phone: c.phone || '(616) 531-5590',
-    address: c.address || '3645 Byron Center Ave SW, Wyoming, MI 49519',
-    hours:
-      c.hours ||
-      'Tue–Fri 12:00 PM – 8:00 PM; Sat 4:00 PM – 8:00 PM; Closed Sun–Mon',
+    phone: FISHERY_PHONE,
+    address: FISHERY_ADDRESS,
+    // Always overwrite — scraped aggregator hours have been wrong.
+    hours: FISHERY_HOURS,
   };
   contact = entities.contact;
+}
+
+function fisheryPhoneDigits() {
+  return String(resolvedContact?.phone || FISHERY_PHONE).replace(/\D/g, '');
+}
+
+function fisheryPhoneDisplay() {
+  return String(resolvedContact?.phone || FISHERY_PHONE).trim() || FISHERY_PHONE;
+}
+
+function fisheryPhoneHref() {
+  return `tel:${fisheryPhoneDigits()}`;
 }
 
 const extractedMenu = fisheryLocked && Array.isArray(FISHERY_STATIC_MENU)
@@ -562,6 +577,11 @@ const resolvedContact = repairKnownContact(
   businessName,
   brandData.requested_domain || '',
 );
+if (fisheryLocked) {
+  resolvedContact.phone = FISHERY_PHONE;
+  resolvedContact.address = FISHERY_ADDRESS;
+  resolvedContact.hours = FISHERY_HOURS;
+}
 
 function isGenericWelcome(text) {
   return /^Welcome to .+\.?$/i.test(String(text || '').trim());
@@ -2309,7 +2329,29 @@ function finalizeSiteDesign() {
   Object.assign(siteConfig, resolved);
   if (!siteConfig.pagePlan) siteConfig.pagePlan = planPages(siteProfile);
   siteConfig.siteProfile = siteProfile;
-  if (_organizedMenu && resolved.menuCategoryOrder) {
+
+  // Interim Fishery deployment: phone-forward single landing page while the
+  // full catalog is finalized. No menu/about/contact pages or cart chrome.
+  if (fisheryLocked) {
+    const phoneLabel = `Call ${fisheryPhoneDisplay()}`;
+    siteConfig.landingMode = 'phone-only';
+    siteConfig.pagePlan = [{ id: 'index', title: 'Home', file: 'index.html' }];
+    siteConfig.homeSections = ['hero', 'location'];
+    siteConfig.homeSectionPlan = [
+      { id: 'hero', variant: 'default' },
+      { id: 'location', variant: 'default' },
+    ];
+    siteConfig.compositionRecipe = 'phone-landing';
+    siteConfig.hero = {
+      ...siteConfig.hero,
+      eyebrow: 'Call Ahead',
+      primary_cta: phoneLabel,
+      secondary_cta: phoneLabel,
+      subheadline: FISHERY_STATIC_USP,
+    };
+  }
+
+  if (_organizedMenu && resolved.menuCategoryOrder && !fisheryLocked) {
     const byCategory = groupByCategory(_organizedMenu.allItems);
     const sorted = sortCategoryEntries(
       byCategory,
@@ -2365,6 +2407,19 @@ function buildHero() {
 }
 
 function buildHeroActions({ menuFirst = true, menuLabel, contactLabel } = {}) {
+  if (fisheryLocked) {
+    const phone = fisheryPhoneDisplay();
+    return `<div class="hero-actions hero-actions--phone">
+    ${ui.button({
+      label: `Call ${phone}`,
+      href: fisheryPhoneHref(),
+      variant: 'solid',
+      size: 'lg',
+      iconName: 'phone',
+      extraClass: 'btn btn-phone-cta',
+    })}
+  </div>`;
+  }
   const menu = ui.button({
     label: menuLabel || siteConfig.hero.secondary_cta || 'View Menu',
     href: 'menu.html',
@@ -4598,6 +4653,26 @@ function brandMetaLabel() {
 }
 
 function buildDynamicNav(activeId) {
+  if (fisheryLocked) {
+    const phone = fisheryPhoneDisplay();
+    return `
+<header class="nav nav--minimal" data-nav-style="minimal" data-landing="phone-only">
+    <a href="index.html" class="nav-brand" aria-label="${esc(businessName)} home">
+      <span class="nav-brand-mark">${esc(businessName)}</span>
+      <span class="nav-brand-meta">${esc(brandMetaLabel())}</span>
+    </a>
+    <div class="nav-actions">
+        ${ui.button({
+          label: `Call ${phone}`,
+          href: fisheryPhoneHref(),
+          variant: 'solid',
+          size: 'sm',
+          extraClass: 'nav-cta nav-cta--phone',
+          iconName: 'phone',
+        })}
+    </div>
+</header>`;
+  }
   const plan =
     siteConfig.pagePlan ||
     planPages(siteConfig.siteProfile || detectSiteProfile());
@@ -5173,6 +5248,23 @@ function assemblePage(page) {
     html = html.split(token).join(value);
   });
 
+  // Fishery phone-landing: never ship a working cart.
+  if (fisheryLocked) {
+    const drawerStart = html.indexOf('<div id="cart-drawer"');
+    const cartScript = html.search(/<script[^>]*\bsrc=["']cart\.js["'][^>]*><\/script>/i);
+    if (drawerStart !== -1 && cartScript !== -1) {
+      html =
+        html.slice(0, drawerStart) +
+        html.slice(cartScript).replace(/<script[^>]*\bsrc=["']cart\.js["'][^>]*><\/script>\s*/i, '');
+    } else {
+      html = html.replace(/<script[^>]*\bsrc=["']cart\.js["'][^>]*><\/script>\s*/gi, '');
+    }
+    html = html.replace(
+      /data-action="(?:toggle-cart|add-cart|close-cart)"/gi,
+      'data-action="noop"',
+    );
+  }
+
   return html;
 }
 
@@ -5269,7 +5361,15 @@ async function writeSite() {
     path.join(distDir, 'styles.css'),
     `${fs.readFileSync(cssSrc, 'utf8')}\n\n${fs.readFileSync(componentsCssSrc, 'utf8')}`,
   );
-  fs.copyFileSync(cartJsSrc, path.join(distDir, 'cart.js'));
+  if (fisheryLocked) {
+    // Hard no-cart for Fishery — do not ship a working cart.js.
+    fs.writeFileSync(
+      path.join(distDir, 'cart.js'),
+      '/* cart disabled for The Grand Rapids Fishery phone-landing */\n',
+    );
+  } else {
+    fs.copyFileSync(cartJsSrc, path.join(distDir, 'cart.js'));
+  }
   fs.writeFileSync(
     path.join(distDir, 'locations.json'),
     JSON.stringify({ locations: venueLocationRecords() }, null, 2),
@@ -5294,6 +5394,7 @@ async function writeSite() {
     home_sections: siteConfig.homeSections,
     hero_style: siteConfig.heroStyle,
     menu_mode: siteConfig.menuMode,
+    landing_mode: siteConfig.landingMode || null,
     page_plan: (siteConfig.pagePlan || []).map((p) => p.id),
     catering_tier: (siteConfig.siteProfile || {}).cateringTier || 'none',
     menu_image_coverage: (siteConfig.siteProfile || {}).menuImageCoverage || 0,
