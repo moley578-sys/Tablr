@@ -133,7 +133,7 @@ const FISHERY_STATIC_MENU = (() => {
 })();
 
 const FISHERY_STATIC_USP =
-  'Wyoming, MI fish fry on Byron Center Ave — call ahead for today\'s baskets, dinners, and pickup.';
+  'Wyoming, MI fish fry — smelt, ocean perch, walleye, and catfish lunch baskets and dinners fried to order on Byron Center Ave.';
 const FISHERY_PHONE = '(616) 531-5590';
 const FISHERY_HOURS =
   'Tue–Fri 11:00 AM – 8:30 PM; Sat 4:00 PM – 8:30 PM; Closed Sun–Mon';
@@ -2330,27 +2330,6 @@ function finalizeSiteDesign() {
   if (!siteConfig.pagePlan) siteConfig.pagePlan = planPages(siteProfile);
   siteConfig.siteProfile = siteProfile;
 
-  // Interim Fishery deployment: phone-forward single landing page while the
-  // full catalog is finalized. No menu/about/contact pages or cart chrome.
-  if (fisheryLocked) {
-    const phoneLabel = `Call ${fisheryPhoneDisplay()}`;
-    siteConfig.landingMode = 'phone-only';
-    siteConfig.pagePlan = [{ id: 'index', title: 'Home', file: 'index.html' }];
-    siteConfig.homeSections = ['hero', 'location'];
-    siteConfig.homeSectionPlan = [
-      { id: 'hero', variant: 'default' },
-      { id: 'location', variant: 'default' },
-    ];
-    siteConfig.compositionRecipe = 'phone-landing';
-    siteConfig.hero = {
-      ...siteConfig.hero,
-      eyebrow: 'Call Ahead',
-      primary_cta: phoneLabel,
-      secondary_cta: phoneLabel,
-      subheadline: FISHERY_STATIC_USP,
-    };
-  }
-
   if (_organizedMenu && resolved.menuCategoryOrder && !fisheryLocked) {
     const byCategory = groupByCategory(_organizedMenu.allItems);
     const sorted = sortCategoryEntries(
@@ -2407,19 +2386,6 @@ function buildHero() {
 }
 
 function buildHeroActions({ menuFirst = true, menuLabel, contactLabel } = {}) {
-  if (fisheryLocked) {
-    const phone = fisheryPhoneDisplay();
-    return `<div class="hero-actions hero-actions--phone">
-    ${ui.button({
-      label: `Call ${phone}`,
-      href: fisheryPhoneHref(),
-      variant: 'solid',
-      size: 'lg',
-      iconName: 'phone',
-      extraClass: 'btn btn-phone-cta',
-    })}
-  </div>`;
-  }
   const menu = ui.button({
     label: menuLabel || siteConfig.hero.secondary_cta || 'View Menu',
     href: 'menu.html',
@@ -4653,26 +4619,6 @@ function brandMetaLabel() {
 }
 
 function buildDynamicNav(activeId) {
-  if (fisheryLocked) {
-    const phone = fisheryPhoneDisplay();
-    return `
-<header class="nav nav--minimal" data-nav-style="minimal" data-landing="phone-only">
-    <a href="index.html" class="nav-brand" aria-label="${esc(businessName)} home">
-      <span class="nav-brand-mark">${esc(businessName)}</span>
-      <span class="nav-brand-meta">${esc(brandMetaLabel())}</span>
-    </a>
-    <div class="nav-actions">
-        ${ui.button({
-          label: `Call ${phone}`,
-          href: fisheryPhoneHref(),
-          variant: 'solid',
-          size: 'sm',
-          extraClass: 'nav-cta nav-cta--phone',
-          iconName: 'phone',
-        })}
-    </div>
-</header>`;
-  }
   const plan =
     siteConfig.pagePlan ||
     planPages(siteConfig.siteProfile || detectSiteProfile());
@@ -4689,8 +4635,15 @@ function buildDynamicNav(activeId) {
     ? siteConfig.hero?.secondary_cta || 'View Menu'
     : siteConfig.hero?.primary_cta || 'Contact Us';
   const navStyle = siteConfig.navStyle || 'rail';
+  // Fishery: keep full Menu/About/Contact nav, but never ship a cart control.
+  const cartButton = fisheryLocked
+    ? ''
+    : `<button type="button" class="nav-cart" data-action="toggle-cart" aria-label="Open cart">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6h15l-1.5 9h-12z"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M6 6L5 3H2"/></svg>
+            <span class="nav-cart-badge" data-cart-count hidden>0</span>
+        </button>`;
   return `
-<header class="nav nav--${esc(navStyle)}" data-nav-style="${esc(navStyle)}">
+<header class="nav nav--${esc(navStyle)}" data-nav-style="${esc(navStyle)}"${fisheryLocked ? ' data-no-cart="true"' : ''}>
     <a href="index.html" class="nav-brand" aria-label="${esc(businessName)} home">
       <span class="nav-brand-mark">${esc(businessName)}</span>
       <span class="nav-brand-meta">${esc(brandMetaLabel())}</span>
@@ -4699,10 +4652,7 @@ function buildDynamicNav(activeId) {
         ${links}
     </nav>
     <div class="nav-actions">
-        <button type="button" class="nav-cart" data-action="toggle-cart" aria-label="Open cart">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6h15l-1.5 9h-12z"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M6 6L5 3H2"/></svg>
-            <span class="nav-cart-badge" data-cart-count hidden>0</span>
-        </button>
+        ${cartButton}
         ${ui.button({
           label: ctaLabel,
           href: ctaHref,
@@ -5248,7 +5198,7 @@ function assemblePage(page) {
     html = html.split(token).join(value);
   });
 
-  // Fishery phone-landing: never ship a working cart.
+  // Fishery: strip cart chrome/script and add-to-cart controls only.
   if (fisheryLocked) {
     const drawerStart = html.indexOf('<div id="cart-drawer"');
     const cartScript = html.search(/<script[^>]*\bsrc=["']cart\.js["'][^>]*><\/script>/i);
@@ -5259,10 +5209,12 @@ function assemblePage(page) {
     } else {
       html = html.replace(/<script[^>]*\bsrc=["']cart\.js["'][^>]*><\/script>\s*/gi, '');
     }
-    html = html.replace(
-      /data-action="(?:toggle-cart|add-cart|close-cart)"/gi,
-      'data-action="noop"',
-    );
+    html = html
+      .replace(
+        /<(?:button|a)\b[^>]*data-action="(?:toggle-cart|add-cart|close-cart)"[^>]*>[\s\S]*?<\/(?:button|a)>/gi,
+        '',
+      )
+      .replace(/data-action="(?:toggle-cart|add-cart|close-cart)"/gi, 'data-action="noop"');
   }
 
   return html;
@@ -5362,10 +5314,10 @@ async function writeSite() {
     `${fs.readFileSync(cssSrc, 'utf8')}\n\n${fs.readFileSync(componentsCssSrc, 'utf8')}`,
   );
   if (fisheryLocked) {
-    // Hard no-cart for Fishery — do not ship a working cart.js.
+    // Hard no-cart for Fishery — keep Menu/About/Contact pages, disable cart only.
     fs.writeFileSync(
       path.join(distDir, 'cart.js'),
-      '/* cart disabled for The Grand Rapids Fishery phone-landing */\n',
+      '/* cart disabled for The Grand Rapids Fishery */\n',
     );
   } else {
     fs.copyFileSync(cartJsSrc, path.join(distDir, 'cart.js'));

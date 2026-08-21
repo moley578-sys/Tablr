@@ -1730,8 +1730,8 @@ KNOWN_VENUE_SEEDS = (
         'address': '3645 Byron Center Ave SW, Wyoming, MI 49519',
         'hours': 'Tue–Fri 11:00 AM – 8:30 PM; Sat 4:00 PM – 8:30 PM; Closed Sun–Mon',
         'usp': (
-            "Wyoming, MI fish fry on Byron Center Ave — call ahead for "
-            "today's baskets, dinners, and pickup."
+            'Wyoming, MI fish fry — smelt, ocean perch, walleye, and catfish '
+            'lunch baskets and dinners fried to order on Byron Center Ave.'
         ),
         'about': (
             'The Grand Rapids Fishery is a seafood kitchen and market on Byron Center Ave SW '

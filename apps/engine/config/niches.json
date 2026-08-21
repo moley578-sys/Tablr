@@ -268,15 +268,15 @@
             "line": "rgba(228,163,74,0.22)"
           },
           "hero": {
-            "eyebrow": "Call Ahead",
-            "subheadline": "Wyoming, MI fish fry on Byron Center Ave — call ahead for today's baskets, dinners, and pickup.",
-            "primary_cta": "Call (616) 531-5590",
-            "secondary_cta": "Call (616) 531-5590"
+            "eyebrow": "Wyoming Fish Fry",
+            "subheadline": "Wyoming, MI fish fry — smelt, ocean perch, walleye, and catfish lunch baskets and dinners fried to order on Byron Center Ave.",
+            "primary_cta": "Order Ahead",
+            "secondary_cta": "View the Menu"
           },
           "reservation": {
             "heading": "Visit the Fishery",
-            "subheading": "Call ahead for lunch baskets, fish dinners, and large orders.",
-            "cta": "Call (616) 531-5590"
+            "subheading": "Lunch baskets, fish dinners, and seafood by the pound — call ahead for large orders.",
+            "cta": "Get Directions"
           },
           "menu_label": "Seafood Menu",
           "menu_category_order": [
