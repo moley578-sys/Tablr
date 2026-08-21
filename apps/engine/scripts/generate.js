@@ -1547,11 +1547,39 @@ function getOrganizedMenu() {
     )
     .map((s) => ({
       category: s.category,
+      desc: String(s.desc || '').trim(),
       items: (s.items || []).filter(isValidMenuItem),
     }))
     .filter((s) => s.items.length > 0);
+
+  // Curated fishery menu: keep section titles/order exactly as authored.
+  // organizeMenuSections remaps "Beer Battered Onion Rings" into Drinks via
+  // a beverage-name false positive on "beer".
+  if (fisheryLocked) {
+    const categories = rawSections.map((s) => ({
+      category: s.category,
+      desc: s.desc,
+      items: (s.items || []).map((item) => ({
+        ...item,
+        category: s.category,
+      })),
+      image: '',
+    }));
+    _organizedMenu = {
+      confidence: { level: 'high', beverageLed: false },
+      size: categories.reduce((n, s) => n + s.items.length, 0) >= 24 ? 'large' : 'medium',
+      itemCount: categories.reduce((n, s) => n + s.items.length, 0),
+      categoryCount: categories.length,
+      categories,
+      allItems: categories.flatMap((s) => s.items),
+      categoryImages: {},
+    };
+    return _organizedMenu;
+  }
+
   _organizedMenu = organizeMenuSections(rawSections, {
     subtype: siteConfig.subtype,
+    categoryOrder: siteConfig.menuCategoryOrder || null,
   });
   // Hard stop duplicate rows that can make the menu page feel like it loops.
   const seen = new Set();
@@ -1848,6 +1876,10 @@ function getVariantMenuInfo() {
 }
 
 function categoryLeadDescription(category) {
+  const section = (getOrganizedMenu().categories || []).find(
+    (s) => s.category === category,
+  );
+  if (section && section.desc) return sanitizeCopy(section.desc);
   return getVariantMenuInfo().mainByCategory[category] || '';
 }
 
@@ -4767,7 +4799,9 @@ function buildMenuBoardGallery(boards) {
 
 function buildMenuIntroBlock() {
   const plan = ensureContentPlan();
-  const menuIntro = sanitizeCopy(brandIntel.menu_intro) || plan.menuIntro;
+  const menuIntro = fisheryLocked
+    ? 'Lunch baskets, fish dinners, sides, and drinks — fried fresh when you order.'
+    : sanitizeCopy(brandIntel.menu_intro) || plan.menuIntro;
   const menuTagline = sanitizeCopy(brandIntel.menu_tagline) || plan.menuTagline;
   // Appetite appeal at the top of the menu, using a photo no other slot took.
   const headerPhoto =

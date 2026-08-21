@@ -395,12 +395,27 @@ function buildAboutLead(facts, seed) {
 }
 
 function buildMenuIntro(facts, seed) {
-  const bank = CUISINE_BANKS[facts.subtype] || CUISINE_BANKS.default;
-  if (facts.dishLabels.length >= 2) {
+  if (facts.subtype === 'seafood') {
     return pick(
       [
-        `Browse ${facts.dishLabels[0]} through ${facts.dishLabels[facts.dishLabels.length - 1]} — everything made when you order.`,
-        `From ${facts.dishLabels[0]} to ${facts.dishLabels[1]}, pick your plate and we'll build it fresh.`,
+        'Lunch baskets, fish dinners, and sides — fried fresh when you order.',
+        'From lunch baskets to fish dinners and drinks, everything is made when you order.',
+        'Fish baskets, dinners by the pound, sides, and extras — priced at the counter when you order.',
+      ],
+      seed,
+    );
+  }
+  const bank = CUISINE_BANKS[facts.subtype] || CUISINE_BANKS.default;
+  const labels = (facts.dishLabels || []).filter(
+    (label) =>
+      label &&
+      !/^(fish by the|by the pound|lunch baskets?|sides?|drinks?)$/i.test(label),
+  );
+  if (labels.length >= 2) {
+    return pick(
+      [
+        `Browse ${labels[0]} through ${labels[labels.length - 1]} — everything made when you order.`,
+        `From ${labels[0]} to ${labels[1]}, pick your plate and we'll build it fresh.`,
       ],
       seed,
     );

@@ -281,9 +281,11 @@
           "menu_label": "Seafood Menu",
           "menu_category_order": [
             "Lunch Baskets",
+            "Chicken Baskets",
             "Fish Dinners",
             "Fish By The Pound",
-            "Sides"
+            "Sides",
+            "Drinks & Extras"
           ],
           "contact": {
             "intro": "Call for today's catch, large orders, or questions about baskets and dinners.",

@@ -1,27 +1,45 @@
 [
   {
     "category": "Lunch Baskets",
-    "desc": "Includes fish, half fries or half rings, and small sauce.",
+    "desc": "Includes fish, half fries or half rings, and a small sauce.",
     "items": [
       { "name": "Smelt Lunch Basket", "price": "15.69", "desc": "" },
       { "name": "Catfish Lunch Basket", "price": "16.89", "desc": "" },
       { "name": "Ocean Perch Lunch Basket", "price": "18.19", "desc": "" },
       { "name": "Walleye Lunch Basket", "price": "20.69", "desc": "" },
-      { "name": "Clam Strips Lunch Basket", "price": "14.39", "desc": "" }
+      { "name": "Clam Strips Lunch Basket", "price": "14.39", "desc": "" },
+      { "name": "Lake Perch Lunch Basket", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Tilapia Lunch Basket", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Bluegill Lunch Basket", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Orange Roughy Lunch Basket", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "White Shrimp Lunch Basket", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Battered Red Shrimp Lunch Basket", "price": "", "market_price": true, "desc": "Ask for today's price." }
+    ]
+  },
+  {
+    "category": "Chicken Baskets",
+    "desc": "Chicken strips and wing dings — ask for current pricing.",
+    "items": [
+      { "name": "Chicken Strips Basket", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Wing Dings Basket", "price": "", "market_price": true, "desc": "Ask for today's price." }
     ]
   },
   {
     "category": "Fish Dinners",
-    "desc": "Includes 1/2 lb. fish, choice of fries/rings, choice of side, and sauce.",
+    "desc": "Includes 1/2 lb. fish, choice of fries or onion rings, a side (potato salad, macaroni salad, or coleslaw), and sauce (tartar, cocktail, BBQ, or hot).",
     "items": [
-      { "name": "Cod Dinner", "price": "16.89", "desc": "" },
       { "name": "Smelt Dinner", "price": "18.19", "desc": "" },
-      { "name": "Catfish Dinner", "price": "19.39", "desc": "" }
+      { "name": "Ocean Perch Dinner", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Cod Dinner", "price": "16.89", "desc": "" },
+      { "name": "Clam Strip Dinner", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Catfish Dinner", "price": "19.39", "desc": "" },
+      { "name": "Tilapia Dinner", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Orange Roughy Dinner", "price": "", "market_price": true, "desc": "Ask for today's price." }
     ]
   },
   {
     "category": "Fish By The Pound",
-    "desc": "",
+    "desc": "Cooked fish priced by the pound.",
     "items": [
       { "name": "Cod", "price": "10.69", "desc": "" },
       { "name": "Smelt", "price": "11.89", "desc": "" },
@@ -32,12 +50,30 @@
   },
   {
     "category": "Sides",
-    "desc": "",
+    "desc": "Fries, rings, and fried sides to share.",
     "items": [
       { "name": "Dinner Fries (1 Lb.)", "price": "3.79", "desc": "" },
       { "name": "Beer Battered Onion Rings", "price": "3.79", "desc": "" },
       { "name": "Hush Puppies", "price": "3.79", "desc": "" },
-      { "name": "Mozzarella Cheese Sticks", "price": "8.19", "desc": "" }
+      { "name": "Mozzarella Cheese Sticks", "price": "8.19", "desc": "" },
+      { "name": "Deep Fried Mushrooms", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Deep Fried Cauliflower", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Corn Nuggets", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Jalapeño Poppers", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Cheese Curds", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Red Battered Shrimp", "price": "", "market_price": true, "desc": "Ask for today's price." }
+    ]
+  },
+  {
+    "category": "Drinks & Extras",
+    "desc": "Cans and 2-liter soft drinks, bottled water, Snapple, sauce cups, and side salads.",
+    "items": [
+      { "name": "Soft Drink (Can)", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Soft Drink (2-Liter)", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Bottled Water", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Snapple", "price": "", "market_price": true, "desc": "Ask for today's price." },
+      { "name": "Sauce Cup", "price": "", "market_price": true, "desc": "Tartar, cocktail, hot sauce, ranch, boom boom, and more." },
+      { "name": "Side Salad", "price": "", "market_price": true, "desc": "Potato salad, macaroni salad, or coleslaw." }
     ]
   }
 ]

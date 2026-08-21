@@ -333,8 +333,9 @@ function categoryRoleRank(category, subtype) {
 
 // Beverages are recognised across every niche so drinks always land in their
 // own section instead of being buried under Mains.
+// Note: plain "beer" must not match food like "Beer Battered Onion Rings".
 const BEVERAGE_NAME =
-  /\b(agua fresca|agua|horchata|jarritos?|jamaica|tamarindo|refresco|sodas?|soft drinks?|pop\b|cola|coke|pepsi|sprite|fanta|lemonade|limonada|iced tea|sweet tea|juice|jugo|smoothie|milkshake|shake|bottled water|water bottle|sparkling water|beer|cerveza|lager|pilsner|\bipa\b|stout|porter|ale\b|cider|wine|sangria|margarita|michelada|cocktail|mocktail|kombucha|seltzer|hard seltzer|root beer)\b/i;
+  /\b(agua fresca|agua|horchata|jarritos?|jamaica|tamarindo|refresco|sodas?|soft drinks?|pop\b|cola|coke|pepsi|sprite|fanta|lemonade|limonada|iced tea|sweet tea|juice|jugo|smoothie|milkshake|shake|bottled water|water bottle|sparkling water|snapple|cerveza|lager|pilsner|\bipa\b|stout|porter|ale\b|cider|wine|sangria|margarita|michelada|cocktail|mocktail|kombucha|seltzer|hard seltzer|root beer|(?:draft\s+)?beers?(?!\s+battered))\b/i;
 
 // A canned beer carries no beverage keyword ("Odd Brothers - Ocean Man 16oz
 // Can"), so the serving format is the only reliable signal that the row is a

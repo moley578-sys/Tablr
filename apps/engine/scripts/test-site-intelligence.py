@@ -281,7 +281,7 @@ check(
         len(s.get('items') or [])
         for s in (eb.load_static_menu('grand-rapids-fishery') or [])
     ),
-    17,
+    41,
 )
 check(
     'static fishery menu has walleye lunch basket',
