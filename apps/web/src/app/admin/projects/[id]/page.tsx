@@ -11,7 +11,7 @@ import {
 } from "@/lib/projects/display-name";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentDomain, toPublic } from "@/lib/domains/service";
-import { betaApprovalCountsAsPaid } from "@/lib/beta/config";
+import { BETA_TIMEZONE, betaApprovalCountsAsPaid } from "@/lib/beta/config";
 import { buildPriceForProject } from "@/lib/pricing";
 import { healBetaApprovedProject } from "@/lib/projects/unlock-setup";
 import { canonicalPreviewPath, canonicalPreviewUrl } from "@/lib/previews/persist";

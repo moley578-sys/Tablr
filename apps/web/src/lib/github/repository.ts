@@ -2,6 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { distDir } from "@/lib/engine/jobs";
+import {
+  loadPreviewBundleFromStorage,
+  walkFiles,
+} from "@/lib/previews/persist";
 
 type ProjectRepo = {
   id: string;
@@ -43,7 +47,11 @@ function slugify(name: string): string {
 
 function tokenOrThrow() {
   const token = (process.env.GITHUB_TOKEN || "").trim();
-  if (!token) throw new Error("GITHUB_TOKEN is required");
+  if (!token) {
+    throw new Error(
+      "GITHUB_TOKEN is missing in this deployment. In Vercel: name it exactly GITHUB_TOKEN, enable Production, then Redeploy (env changes do not apply to the old build).",
+    );
+  }
   return token;
 }
 
@@ -225,14 +233,32 @@ export async function ensureProjectRepository(
   throw new Error("GitHub repository already exists but could not be opened with this token");
 }
 
-function walkFiles(root: string, prefix = ""): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) out.push(...walkFiles(path.join(root, entry.name), rel));
-    else if (entry.isFile()) out.push(rel);
+async function collectDistFiles(
+  projectId: string,
+  jobId: string,
+): Promise<{ rel: string; contentBase64: string }[]> {
+  const root = distDir(jobId);
+  if (fs.existsSync(root)) {
+    return walkFiles(root).map((rel) => {
+      const filePath = path.join(root, ...rel.split("/"));
+      return {
+        rel,
+        contentBase64: fs.readFileSync(filePath).toString("base64"),
+      };
+    });
   }
-  return out;
+
+  const fromStorage = await loadPreviewBundleFromStorage(projectId);
+  if (fromStorage.length) {
+    return fromStorage.map(({ rel, body }) => ({
+      rel,
+      contentBase64: body.toString("base64"),
+    }));
+  }
+
+  throw new Error(
+    "No site files found on this server or in Supabase storage (site-artifacts). Rebuild the project so the preview uploads, confirm the preview URL loads, then Sync again.",
+  );
 }
 
 /** Push latest dist/ into the project's repo (create the repo first if needed). */
@@ -249,19 +275,14 @@ export async function syncProjectDistToGitHub(
   const name = repoInfo.github_repository_name;
   if (!owner || !name) throw new Error("Repository not configured for project");
 
-  const root = distDir(jobId);
-  if (!fs.existsSync(root)) throw new Error("dist directory not found");
-
-  const files = walkFiles(root);
+  const files = await collectDistFiles(projectId, jobId);
   const headers = githubHeaders(token);
   const branch = (process.env.GITHUB_BRANCH || "main").trim();
   const apiBase = `https://api.github.com/repos/${owner}/${name}/contents`;
   const pushed: string[] = [];
 
-  for (const rel of files) {
-    const filePath = path.join(root, ...rel.split("/"));
-    const content = fs.readFileSync(filePath).toString("base64");
-    const url = `${apiBase}/${rel
+  for (const file of files) {
+    const url = `${apiBase}/${file.rel
       .split("/")
       .map((part) => encodeURIComponent(part))
       .join("/")}`;
@@ -278,15 +299,15 @@ export async function syncProjectDistToGitHub(
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
         message: `Tablr sync ${new Date().toISOString()}`,
-        content,
+        content: file.contentBase64,
         branch,
         ...(sha ? { sha } : {}),
       }),
     });
     if (!put.ok) {
-      throw new Error(`Failed to push ${rel}: ${await put.text()}`);
+      throw new Error(`Failed to push ${file.rel}: ${await put.text()}`);
     }
-    pushed.push(rel);
+    pushed.push(file.rel);
   }
 
   const admin = createAdminClient();

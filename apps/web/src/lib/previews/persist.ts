@@ -264,6 +264,51 @@ export async function loadPreviewFromStorage(
   return { body: buf, type: contentTypeFor(safe) };
 }
 
+function isStorageFolder(entry: { id?: string | null; metadata?: unknown }): boolean {
+  return entry.id == null || entry.metadata == null;
+}
+
+/** Recursively list relative paths under `${projectId}/preview/`. */
+export async function listPreviewRelsFromStorage(projectId: string): Promise<string[]> {
+  const admin = createAdminClient();
+  const root = `${projectId}/preview`;
+  const out: string[] = [];
+
+  async function walk(prefix: string, relPrefix: string) {
+    const { data, error } = await admin.storage.from("site-artifacts").list(prefix, {
+      limit: 1000,
+      sortBy: { column: "name", order: "asc" },
+    });
+    if (error || !data?.length) return;
+    for (const entry of data) {
+      if (!entry?.name || entry.name === ".emptyFolderPlaceholder") continue;
+      const nextPrefix = `${prefix}/${entry.name}`;
+      const nextRel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      if (isStorageFolder(entry)) {
+        await walk(nextPrefix, nextRel);
+        continue;
+      }
+      if (allowedPreviewRel(nextRel)) out.push(nextRel);
+    }
+  }
+
+  await walk(root, "");
+  return out;
+}
+
+/** Full preview bundle from Supabase (for GitHub sync on serverless hosts). */
+export async function loadPreviewBundleFromStorage(
+  projectId: string,
+): Promise<{ rel: string; body: Buffer }[]> {
+  const rels = await listPreviewRelsFromStorage(projectId);
+  const files: { rel: string; body: Buffer }[] = [];
+  for (const rel of rels) {
+    const loaded = await loadPreviewFromStorage(projectId, rel);
+    if (loaded) files.push({ rel, body: loaded.body });
+  }
+  return files;
+}
+
 /** Write a stored preview file back to the project persist dir after a host restart. */
 export function hydratePersistentPreviewFile(
   projectId: string,
